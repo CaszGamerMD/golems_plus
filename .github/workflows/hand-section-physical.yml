@@ -1,0 +1,42 @@
+name: HAND section - physical construction and recall
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandSectionGameTest.java'
+      - '.github/workflows/hand-section-physical.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hand-section:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Test exact HAND tower excerpt
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path=Path('src/gametest/resources/fabric.mod.json')
+          data=json.loads(path.read_text())
+          data['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandSectionGameTest']
+          path.write_text(json.dumps(data,indent=2)+'\n')
+          PY
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-section.log"
+          grep -F '[HAND SECTION PASS]' "$RUNNER_TEMP/hand-section.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-section-log
+          path: ${{ runner.temp }}/hand-section.log
