@@ -47,6 +47,22 @@ public final class BuilderIgnoredPlantProgressGameTest {
                 ignored?null:"minecraft:stone",ignored);
     }
     @GameTest(maxTicks=100,skyAccess=true)
+    public void handCropsAndVinesAreOptionalButStructureIsNot(GameTestHelper h){
+        for(String raw:List.of("minecraft:carrots[age=7]","minecraft:wheat[age=7]",
+                "minecraft:potatoes[age=7]","minecraft:beetroots[age=3]",
+                "minecraft:attached_pumpkin_stem[facing=east]","minecraft:attached_melon_stem[facing=west]",
+                "minecraft:pumpkin_stem[age=7]","minecraft:melon_stem[age=7]",
+                "minecraft:vine","minecraft:cave_vines","minecraft:cave_vines_plant","minecraft:cocoa[age=2,facing=north]")){
+            if(!BuilderVegetation.ignoreSchematicState(raw)){h.fail("Crop filter missed "+raw);return;}
+        }
+        for(String raw:List.of("minecraft:farmland[moisture=7]","minecraft:dirt","minecraft:grass_block",
+                "minecraft:pumpkin","minecraft:melon","minecraft:hay_block","minecraft:moss_block",
+                "minecraft:bamboo_block","minecraft:jungle_log","minecraft:hopper")){
+            if(BuilderVegetation.ignoreSchematicState(raw)){h.fail("Crop filter removed structure "+raw);return;}
+        }
+        h.succeed();
+    }
+    @GameTest(maxTicks=100,skyAccess=true)
     public void ignoredCropsDoNotCountOrBlockCompletion(GameTestHelper h){
         var f=setup(h,4);
         if(f==null)return;

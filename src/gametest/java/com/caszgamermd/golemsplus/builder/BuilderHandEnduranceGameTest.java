@@ -86,7 +86,7 @@ public final class BuilderHandEnduranceGameTest {
             var omitted=new java.util.TreeMap<String,Integer>();
             var sourceCells=new ArrayList<>(cells);
             var plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
-                    BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of())),site);
+                    BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of())),site,true);
             for(int pass=0;!plan.unsupported().isEmpty()&&pass<4;pass++){
                 var unsupported=plan.unsupported();
                 int before=cells.size();
@@ -94,17 +94,21 @@ public final class BuilderHandEnduranceGameTest {
                     omitted.merge(b.state(),1,Integer::sum);return true;});
                 if(cells.size()==before)break;
                 plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
-                        BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of())),site);
+                        BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of())),site,true);
             }
             if(!plan.unsupported().isEmpty())throw new IllegalStateException("Unresolved unsupported states "+plan.unsupported());
             var expected=new ArrayList<Expected>();
             var perLayer=new int[HEIGHT];
             int flow=0,ignored=0;
             var ignoredPositions=new java.util.HashSet<BlockPos>();
-            for(var step:plan.steps())if(step.ignorePlant())ignoredPositions.add(new BlockPos(step.x(),step.y(),step.z()));
+            for(var step:plan.steps())if(step.ignorePlant()){
+                ignoredPositions.add(new BlockPos(step.x(),step.y(),step.z()));
+                if(step.companion()!=null){var c=step.companion();ignoredPositions.add(new BlockPos(c.x(),c.y(),c.z()));}
+            }
+            var ignoredTypes=new java.util.TreeMap<String,Integer>();
             for(var b:cells){
                 BlockPos at=new BlockPos(b.x(),b.y(),b.z());
-                if(ignoredPositions.contains(at)){ignored++;continue;}
+                if(ignoredPositions.contains(at)){ignored++;ignoredTypes.merge(BuilderMultiblock.blockId(b.state()),1,Integer::sum);continue;}
                 var want=BuilderBlockResolver.expectedState(b.state(),site.rotation(),site.mirror());
                 if(want==null)throw new IllegalStateException("Cannot score supported cell "+b.state());
                 if(BuilderPlacementState.optionalWaterFlow(want)){flow++;continue;}
@@ -113,7 +117,8 @@ public final class BuilderHandEnduranceGameTest {
             }
             System.out.println("[HAND ENDURANCE IMPORT] originalOccupied=41818 deferredFieldCrops=5059 absentOreGrowth=39"
                     +" imported="+sourceCells.size()+" unsupportedExcluded="+omitted+" optionalFlow="+flow+" ignored="+ignored
-                    +" scored="+expected.size()+" layerTargets="+java.util.Arrays.toString(perLayer));
+                    +" scored="+expected.size()+" layerTargets="+java.util.Arrays.toString(perLayer)
+                    +" ignorePlants=true ignoredTypes="+ignoredTypes);
             level.getChunkSource().addTicketWithRadius(TicketType.FORCED,
                     new ChunkPos((origin.getX()+W/2)>>4,(origin.getZ()+D/2)>>4),7);
             for(int cx=(origin.getX()-12)>>4;cx<=(origin.getX()+W+12)>>4;cx++)
@@ -131,7 +136,7 @@ public final class BuilderHandEnduranceGameTest {
             level.setBlock(lower,Blocks.BEDROCK.defaultBlockState(),3);
             cells.add(new LitematicFileReader.Block(lower.getX(),lower.getY(),lower.getZ(),"minecraft:deepslate[axis=y]"));
             byte[] bytes=BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of());
-            var finalPlan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(bytes),site);
+            var finalPlan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(bytes),site,true);
             level.setBlock(station,WorksiteContent.BUILDER_TABLE.defaultBlockState(),3);
             level.setBlock(depot,WorksiteContent.CREATIVE_CRATE.defaultBlockState(),3);
             if(!(level.getBlockEntity(station) instanceof WorkerStationBlockEntity table)){h.fail("Missing planner");return;}
@@ -142,6 +147,7 @@ public final class BuilderHandEnduranceGameTest {
             String file="placed-hand-endurance-"+UUID.randomUUID()+".gpb";Files.write(folder.resolve(file),bytes);
             if(!table.claimIfUnowned(id)||!table.setCrewTarget(id,WORKERS)
                     ||!table.setPlacedBuilderPlan(id,file,"HAND endurance",origin,0,0,finalPlan.steps().size(),0)
+                    ||!table.setBuilderIgnorePlants(id,true)
                     ||!table.setBuilderStartY(id,origin.getY())
                     ||!table.setBuilderHeightMode(id,BuilderMaterialRules.FROM_Y_UP)
                     ||!table.setBuilderMaterialStorage(id,depot)){h.fail("Job configuration refused");return;}

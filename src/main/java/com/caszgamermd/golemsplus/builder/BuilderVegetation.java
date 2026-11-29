@@ -34,6 +34,8 @@ public final class BuilderVegetation {
                 ||path.equals("closed_eyeblossom")
                 ||path.equals("wheat")||path.equals("carrots")
                 ||path.equals("potatoes")||path.equals("beetroots")
+                ||path.equals("pumpkin_stem")||path.equals("attached_pumpkin_stem")
+                ||path.equals("melon_stem")||path.equals("attached_melon_stem")
                 ||path.equals("nether_wart")||path.equals("cocoa")
                 ||path.equals("sugar_cane")||path.equals("bamboo")
                 ||path.equals("bamboo_sapling")||path.equals("kelp")
