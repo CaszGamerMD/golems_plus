@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFloorFullGameTest.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlacementState.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderWaterNeighborhood.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBuildService.java'
       - '.github/workflows/hand-floor-physical.yml'
   workflow_dispatch:
 permissions:
