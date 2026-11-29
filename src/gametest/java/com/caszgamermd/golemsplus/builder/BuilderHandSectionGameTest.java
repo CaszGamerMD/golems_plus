@@ -165,9 +165,6 @@ public final class BuilderHandSectionGameTest {
                     "minecraft:farmland[moisture=7]"));
             cells.add(new LitematicFileReader.Block(pos.getX(),pos.getY()+1,pos.getZ(),crops[i]));
         }
-        // Existing grass and already-tilled soil must not be mined or paid for.
-        level.setBlock(floors.get(0),Blocks.GRASS_BLOCK.defaultBlockState(),3);
-        level.setBlock(floors.get(1),Blocks.FARMLAND.defaultBlockState(),3);
         var owner=h.makeMockServerPlayerInLevel().getUUID();
         try{
             byte[] bytes=BuilderPlacementSnapshot.encode("Paid farmland dirt",cells,List.of());
@@ -186,18 +183,37 @@ public final class BuilderHandSectionGameTest {
             var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
             worker.setPos(spawn.getX()+.5,spawn.getY(),spawn.getZ()+.5);
             worker.assign(station,owner);level.addFreshEntity(worker);
-            if(!table.registerBuilderWorker(worker.getUUID())||!table.startPlacedBuilder(owner)){
-                h.fail("Dirt fixture start refused");return;
+            if(!table.registerBuilderWorker(worker.getUUID())){
+                h.fail("Dirt fixture worker registration refused");return;
             }
             var priorSoil=new BlockState[floors.size()];
-            for(int i=0;i<floors.size();i++){
-                priorSoil[i]=level.getBlockState(floors.get(i));
-                System.out.println("[HAND FARM INITIAL] pos="+floors.get(i)+" state="+priorSoil[i]);
-            }
-            if(!priorSoil[0].is(Blocks.GRASS_BLOCK)||!priorSoil[1].is(Blocks.FARMLAND)){
-                h.fail("Preexisting farm soil fixture was lost before worker ticks");return;
-            }
+            boolean[] started={false};
+            // GameTest initialization removed the preexisting soil on tick 1
+            // while clearance and construction were both at zero. Seed the
+            // fixture after initialization, then let it survive ten ticks
+            // BEFORE starting any builder work. Never replace it mid-build.
             h.onEachTick(()->{
+                if(h.getTick()<10)return;
+                if(h.getTick()==10){
+                    level.setBlock(floors.get(0),Blocks.GRASS_BLOCK.defaultBlockState(),3);
+                    level.setBlock(floors.get(1),Blocks.FARMLAND.defaultBlockState(),3);
+                    for(int i=0;i<floors.size();i++){
+                        priorSoil[i]=level.getBlockState(floors.get(i));
+                        System.out.println("[HAND FARM INITIAL] pos="+floors.get(i)+" state="+priorSoil[i]);
+                    }
+                    return;
+                }
+                if(!started[0]){
+                    if(h.getTick()<20)return;
+                    if(!level.getBlockState(floors.get(0)).is(Blocks.GRASS_BLOCK)
+                            ||!BuilderPlacementState.matches(level.getBlockState(floors.get(1)),Blocks.FARMLAND.defaultBlockState())
+                            ||!level.getBlockState(floors.get(2)).isAir()
+                            ||!level.getBlockState(floors.get(3)).isAir()){
+                        h.fail("Farm fixture soil not preserved before starting construction");return;
+                    }
+                    if(!table.startPlacedBuilder(owner)){h.fail("Dirt fixture start refused");return;}
+                    started[0]=true;
+                }
                 for(int i=0;i<floors.size();i++){
                     var now=level.getBlockState(floors.get(i));
                     if(!now.equals(priorSoil[i])){
