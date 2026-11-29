@@ -1177,6 +1177,16 @@ public final class BuilderFlight {
         }
         return List.of();
     }
+    /** Broader fractional candidates for a required slab whose ordinary
+     * approach failed. Keep the tested path; the world is still checked
+     * on every flight tick and at the final placement. */
+    static boolean requestConfinedWork(ServerLevel level,BuilderGolem worker,BlockPos target,boolean bodyBlocking){
+        if(!creative(worker)||moving(worker))return false;
+        var route=findRailWorkRoute(level,worker,target,null,bodyBlocking);
+        if(route.isEmpty())return false;
+        Vec3 at=route.getLast();
+        return commitRoute(level,worker,BlockPos.containing(at),at,route);
+    }
     static boolean requestFractionalWork(ServerLevel level,BuilderGolem worker,BlockPos target,boolean bodyBlocking){
         Vec3 at=fractionalWork(level,worker,target,bodyBlocking);
         return at!=null&&requestPosition(level,worker,BlockPos.containing(at),at);

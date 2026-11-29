@@ -28,6 +28,7 @@ final class BuilderCrewRecovery {
         final Map<Integer,Set<UUID>> hatTried=new HashMap<>();
         final Map<Integer,Long> hatRetry=new HashMap<>();
         final Map<Integer,UUID> railRetained=new HashMap<>();
+        final Map<Integer,Set<UUID>> slabRetained=new HashMap<>();
         long lastLeafCheck=Long.MIN_VALUE;
         long lastAudit=Long.MIN_VALUE;
         long lastPhysics=Long.MIN_VALUE;
@@ -126,7 +127,7 @@ final class BuilderCrewRecovery {
             if(work>s.hatPeakWork){s.hatPeakWork=work;s.lastNewHatWork=now;}
             if(s.layer!=layer||work!=s.best){
                 s.layer=layer;s.best=work;s.lastProgress=now;
-                s.hatTried.clear();s.hatRetry.clear();s.railRetained.clear();
+                s.hatTried.clear();s.hatRetry.clear();s.railRetained.clear();s.slabRetained.clear();
             }
             int commissioning=table.builderActiveStepIndex(steps);
             // Vanilla may fill a column after a hat has released its claim.
@@ -242,6 +243,27 @@ final class BuilderCrewRecovery {
             if(claim<0||claim>=steps.size())return false;
             var step=steps.get(claim);
             BlockPos target=new BlockPos(step.x(),step.y(),step.z());
+            // An arrived hat must get its normal placement callback before
+            // a no-progress watchdog discards the successful approach.
+            // Confined slabs use a retained alternate flight, not repeated
+            // unstocked handoffs between the same workers.
+            var resolved=BuilderBlockResolver.resolve(step.encodedState(),
+                    BuildSite.Rotation.values()[table.builderRotation()/90],
+                    BuildSite.Mirror.values()[table.builderMirror()]);
+            if(resolved!=null&&resolved.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock){
+                boolean blocking=BuilderPlacementSpace.stepNeedsVacating(level,target,resolved.state(),false);
+                if(BuilderFlight.safeWorkPose(level,worker,target,worker.position(),blocking))return false;
+                var retained=s.slabRetained.computeIfAbsent(claim,k->new HashSet<>());
+                if(retained.add(id)){
+                    boolean routed=BuilderFlight.requestConfinedWork(level,worker,target,blocking);
+                    System.out.println("[HAT SLAB RECOVERY] step="+claim+" target="+target+" worker="+id
+                            +" retained="+routed+" feet="+worker.position()+" flight="+BuilderFlight.traceStatus(worker));
+                    if(routed){
+                        s.hatClaimSince.put(id,now);s.graceUntil=now+120;
+                        return true;
+                    }
+                }
+            }
             if(BuilderRailSlope.needsExtraStock(step.encodedState())&&!s.railRetained.containsKey(claim)){
                 s.railRetained.put(claim,id);
                 if(BuilderFlight.reposition(level,worker,target)){

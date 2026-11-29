@@ -2207,6 +2207,14 @@ public final class BuilderBuildService {
                 if(BuilderFlight.requestFractionalWork(level,worker,pos,bodyBlockingWork)){
                     activity.phase=Action.MOVE_TO_WORK;return;
                 }
+                if(state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock){
+                    if(BuilderFlight.requestConfinedWork(level,worker,pos,bodyBlockingWork)){
+                        activity.phase=Action.MOVE_TO_WORK;return;
+                    }
+                    BuilderTrace.decision(level,worker,"SLAB_APPROACH_BLOCKED",pos,
+                            "integer and fractional routes exhausted; feet="+worker.position()
+                            +" flight="+BuilderFlight.traceStatus(worker));
+                }
                 table.waitForBuilderAccess(worker.getUUID(),index,level.getGameTime(),"no clear 3D flight route");
                 publishHandoff(table,worker.getUUID(),index,level.getGameTime(),"blocked flight approach");
                 return;
