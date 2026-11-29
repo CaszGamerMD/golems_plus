@@ -77,25 +77,106 @@ public final class BuilderHandSectionGameTest {
                         h.fail("Below-floor task retained material demand");return;
                     }
                     below++;
-                }else{
-                    if(step.ignorePlant()){
-                        h.fail("Farmland or crop incorrectly skipped");return;
+                }else if(step.y()==floor){
+                    if(step.ignorePlant()||!"minecraft:dirt".equals(step.encodedState())
+                            ||!"minecraft:dirt".equals(step.requiredItem())){
+                        h.fail("Farmland must be a paid dirt placement");return;
                     }
-                    if(step.y()==floor)soil++;
-                    else if(step.y()==floor+1)plants++;
+                    soil++;
+                }else if(step.y()==floor+1){
+                    if(!step.ignorePlant()||step.requiredItem()!=null){
+                        h.fail("Crop over converted farmland still requires planting");return;
+                    }
+                    plants++;
                 }
             }
             if(below!=4||soil!=4||plants!=4||table.builderStartY()!=floor
                     ||!table.builderIncludesY(floor)||table.builderIncludesY(floor-1)){
                 h.fail("HAND farmland start did not preserve inclusive floor scope");return;
             }
-            // Unsupported states remain visible; this is a scope test,
-            // not a claim that crop/soil placement is physically supported.
+            var clearing=BuilderSiteClearance.targets(snapshot,site);
+            if(original.required().getOrDefault("minecraft:dirt",0L)!=4L
+                    ||original.required().size()!=2||!original.unsupported().isEmpty()
+                    ||clearing.stream().filter(t->t.state().equals("minecraft:dirt")).count()!=4
+                    ||clearing.stream().filter(t->t.state().equals("golems_plus:skip")).count()!=4){
+                h.fail("Dirt material or crop clearance plan incorrect");return;
+            }
             System.out.println("[HAND FLOOR SCOPE PASS] bottomOffset="+HAND_FLOOR_OFFSET
-                    +" worldY="+floor+" excluded="+below+" farmland="+soil+" crops="+plants
+                    +" worldY="+floor+" excluded="+below+" dirt="+soil+" deferredCrops="+plants
                     +" unsupported="+original.unsupported());
             h.succeed();
         }catch(Exception e){h.fail("HAND farmland scope test failed: "+e);}
+    }
+
+    @GameTest(structure="golems_plus_gametest:dome_arena",maxTicks=2000,skyAccess=true)
+    public void physicallyBuildsFarmlandAsDirtWithoutPlanting(GameTestHelper h){
+        var level=h.getLevel();
+        for(int x=2;x<=20;x++)for(int z=2;z<=20;z++){
+            h.setBlock(x,1,z,Blocks.STONE);
+            for(int y=2;y<=5;y++)h.setBlock(x,y,z,Blocks.AIR);
+        }
+        h.setBlock(4,2,4,WorksiteContent.BUILDER_TABLE);
+        h.setBlock(5,2,4,Blocks.CHEST);
+        BlockPos station=h.absolutePos(new BlockPos(4,2,4));
+        BlockPos depot=h.absolutePos(new BlockPos(5,2,4));
+        BlockPos spawn=h.absolutePos(new BlockPos(7,2,4));
+        level.getChunkSource().addTicketWithRadius(TicketType.FORCED,
+                new ChunkPos(station.getX()>>4,station.getZ()>>4),3);
+        if(!(level.getBlockEntity(station) instanceof WorkerStationBlockEntity table)
+                ||!(level.getBlockEntity(depot) instanceof Container stock)){
+            h.fail("Dirt fixture missing Planner or OnSite");return;
+        }
+        stock.setItem(0,new ItemStack(Items.DIRT,16));
+        stock.setItem(1,new ItemStack(Items.SCAFFOLDING,64));
+        stock.setItem(2,new ItemStack(WorksiteContent.GRAPPLE_HOOK));
+        var cells=new ArrayList<LitematicFileReader.Block>();
+        var floors=new ArrayList<BlockPos>();
+        String[] crops={"minecraft:carrots[age=7]","minecraft:potatoes[age=7]",
+                "minecraft:wheat[age=7]","minecraft:beetroots[age=3]"};
+        for(int i=0;i<4;i++){
+            BlockPos pos=h.absolutePos(new BlockPos(12+i,2,12));
+            floors.add(pos);
+            cells.add(new LitematicFileReader.Block(pos.getX(),pos.getY(),pos.getZ(),
+                    "minecraft:farmland[moisture=7]"));
+            cells.add(new LitematicFileReader.Block(pos.getX(),pos.getY()+1,pos.getZ(),crops[i]));
+        }
+        var owner=h.makeMockServerPlayerInLevel().getUUID();
+        try{
+            byte[] bytes=BuilderPlacementSnapshot.encode("Paid farmland dirt",cells,List.of());
+            var plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(bytes),BuilderPlacementSnapshot.worldSpaceSite());
+            var folder=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("golems_plus").resolve("schematics");
+            Files.createDirectories(folder);
+            String file="placed-hand-dirt-"+UUID.randomUUID()+".gpb";
+            Files.write(folder.resolve(file),bytes);
+            if(!table.claimIfUnowned(owner)||!table.setCrewTarget(owner,1)
+                    ||!table.setPlacedBuilderPlan(owner,file,"Paid farmland dirt",station,0,0,
+                    plan.steps().size(),plan.unsupported().size())
+                    ||!table.setBuilderMaterialStorage(owner,depot)){
+                h.fail("Dirt fixture plan refused");return;
+            }
+            table.setBuilderMaterialsForFile(file,plan.required());
+            var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+            worker.setPos(spawn.getX()+.5,spawn.getY(),spawn.getZ()+.5);
+            worker.assign(station,owner);level.addFreshEntity(worker);
+            if(!table.registerBuilderWorker(worker.getUUID())||!table.startPlacedBuilder(owner)){
+                h.fail("Dirt fixture start refused");return;
+            }
+            h.onEachTick(()->{
+                if(table.phase()==WorkerPhase.COMPLETE){
+                    if(floors.stream().anyMatch(pos->!level.getBlockState(pos).is(Blocks.DIRT)
+                            ||!level.getBlockState(pos.above()).isAir())){
+                        h.fail("Farm soil or deferred crop physically incorrect");return;
+                    }
+                    int remaining=worker.carriedCount(Items.DIRT);
+                    for(int i=0;i<stock.getContainerSize();i++)
+                        if(stock.getItem(i).is(Items.DIRT))remaining+=stock.getItem(i).getCount();
+                    if(remaining!=12){h.fail("Expected exactly four paid dirt blocks");return;}
+                    System.out.println("[HAND FARM DIRT PASS] dirt=4 deferredCrops=4 remaining=12");
+                    h.succeed();return;
+                }
+                if(h.getTick()>=1900)h.fail("Farm dirt construction stalled: "+table.problem());
+            });
+        }catch(Exception e){h.fail("Farm dirt fixture setup failed: "+e);}
     }
 
     private record Target(BlockPos pos,Block block){}

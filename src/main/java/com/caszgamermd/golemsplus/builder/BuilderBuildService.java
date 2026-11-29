@@ -3123,7 +3123,8 @@ public final class BuilderBuildService {
                     clearing.size());
             for(var target:clearing){
                 var effective=byPosition.get(target.pos());
-                boolean skip=!table.builderIncludesY(target.pos().getY())
+                boolean skip=target.state().equals("golems_plus:skip")
+                        ||!table.builderIncludesY(target.pos().getY())
                         ||effective!=null&&effective.ignorePlant()
                             &&!originallyIgnored.contains(target.pos());
                 adjusted.add(skip

@@ -35,10 +35,19 @@ public final class BuilderSiteClearance {
                     block.x(),block.y(),block.z(),block.state(),null));
             positions.put(new BlockPos(pos.x(),pos.y(),pos.z()),"minecraft:air");
         }
+        // Keep the same indexed targets, but never excavate deferred field
+        // crops or demand a tilling action at a farmland source position.
+        var farmland=new java.util.HashSet<BuilderMultiblock.Cell>();
+        for(var block:schematic.blocks())if(BuilderFarmSoil.farmland(block))
+            farmland.add(BuilderMultiblock.cell(block));
         for(var block:schematic.blocks()){
             var pos=site.locate(new BuilderMaterialPlan.Placement(
                     block.x(),block.y(),block.z(),block.state(),null));
-            positions.put(new BlockPos(pos.x(),pos.y(),pos.z()),block.state());
+            String state=BuilderFarmSoil.farmland(block)?"minecraft:dirt":
+                    BuilderFarmSoil.fieldCrop(block.state())&&farmland.contains(
+                            new BuilderMultiblock.Cell(block.x(),block.y()-1,block.z()))?
+                            "golems_plus:skip":block.state();
+            positions.put(new BlockPos(pos.x(),pos.y(),pos.z()),state);
         }
         List<Target> result=new ArrayList<>(positions.size());
         positions.forEach((p,v)->result.add(new Target(p,v)));

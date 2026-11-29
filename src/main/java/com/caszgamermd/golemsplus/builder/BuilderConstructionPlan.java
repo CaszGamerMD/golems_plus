@@ -83,10 +83,13 @@ public final class BuilderConstructionPlan {
                     &&!companions.containsKey(BuilderMultiblock.cell(b));
             boolean pistonHead=BuilderMultiblock.blockId(b.state()).equals("minecraft:piston_head");
             // Keep the saved index, but never require a generated head.
-            boolean ignored=pistonHead||BuilderMultiblock.blockId(b.state()).equals("minecraft:spawner")
+            boolean deferredCrop=BuilderFarmSoil.fieldCrop(b.state())
+                    &&BuilderFarmSoil.farmland(byCell.get(new BuilderMultiblock.Cell(b.x(),b.y()-1,b.z())));
+            boolean ignored=pistonHead||deferredCrop||BuilderMultiblock.blockId(b.state()).equals("minecraft:spawner")
                     ||ignorePlants&&BuilderVegetation.ignoreSchematicState(b.state());
             boolean waterlogged=!ignored&&BuilderWaterPass.isWaterlogged(b.state());
-            String dry=waterlogged?BuilderWaterPass.dryState(b.state()):b.state();
+            String dry=BuilderFarmSoil.farmland(b)?"minecraft:dirt":
+                    waterlogged?BuilderWaterPass.dryState(b.state()):b.state();
             boolean verifyPiston=pistonHead;
             boolean verifyFlow=BuilderDeferredState.flowing(dry);
             if(pistonBases.contains(BuilderMultiblock.cell(b)))dry=BuilderPistonWork.neutral(dry);
