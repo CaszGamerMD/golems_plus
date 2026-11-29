@@ -352,14 +352,18 @@ public final class BuilderConstructionPlanner {
         int dz=Math.abs(candidate.getZ()-afterPlacement.getZ());
         return builtContacts+(dx+dz==1?1:0);
     }
-    private static final Map<List<BuilderConstructionPlan.Step>,
-            Map<BlockPos,BlockState>> schematicStates=new WeakHashMap<>();
+    // A List key in WeakHashMap hashes every step even on a cache hit.
+    // The canonical immutable job list is already shared by the crew:
+    // cache by its identity, plus the transform, instead.
+    private record SchematicTransform(BuildSite.Rotation rotation,BuildSite.Mirror mirror){}
+    private static final BuilderPlanIdentityCache<List<BuilderConstructionPlan.Step>,
+            SchematicTransform,Map<BlockPos,BlockState>> schematicStates=new BuilderPlanIdentityCache<>();
     static Map<BlockPos,BlockState> schematicStates(
             List<BuilderConstructionPlan.Step> steps,
             BuildSite.Rotation rotation,BuildSite.Mirror mirror){
         // Never cache by file path: the same placed schematic has different
         // world coordinates after moving or rotating its placement.
-        return schematicStates.computeIfAbsent(steps,unused->{
+        return schematicStates.get(steps,new SchematicTransform(rotation,mirror),()->{
             Map<BlockPos,BlockState> expected=new java.util.HashMap<>();
             for(var cell:steps){
                 if(cell.ignorePlant())continue;
