@@ -1,0 +1,47 @@
+name: HAND endurance - original lower tower
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandEnduranceGameTest.java'
+      - 'src/gametest/resources/golems_plus_hand/**'
+      - '.github/workflows/hand-endurance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  endurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Verify fixture and isolate physical endurance test
+        run: |
+          python3 - <<'PY'
+          import base64,gzip,hashlib,json
+          from pathlib import Path
+          data=gzip.decompress(base64.b64decode(Path('src/gametest/resources/golems_plus_hand/upper-58-69.b64').read_text()))
+          assert hashlib.sha256(data).hexdigest()=='9ed42b762b2ca4b71f38970bab35039e47e3414b2da7a5d900ec174b7d47bf5e'
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandEnduranceGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+      - name: Build until completion, stall or time limit
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-endurance.log"
+          grep -F '[HAND ENDURANCE RESULT] outcome=PASS' "$RUNNER_TEMP/hand-endurance.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-endurance-log
+          path: ${{ runner.temp }}/hand-endurance.log
