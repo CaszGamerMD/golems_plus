@@ -144,13 +144,15 @@ public final class BuilderHandFullGameTest {
             // Request faster ticks in the isolated test server; actual TPS is measured below.
             level.getServer().tickRateManager().setTickRate(1000.0F);
             long started=System.nanoTime();
+            var watchdog=new BuilderTpsWatchdog(h.getTick(),started);
             int[] best={0},bestLedger={0},lastClear={0};
             long[] lastProgress={h.getTick()};
             System.out.println("[HAND FULL START] workers="+WORKERS+" expected="+expected.size()
                     +" sourceLayers=57..272 steps="+finalPlan.steps().size());
             h.startSequence().thenExecuteFor(100000000,()->{
-                long tick=h.getTick(),elapsed=(System.nanoTime()-started)/1_000_000;
-                if(tick%1000!=0&&elapsed<LIMIT_MS&&table.phase()!=WorkerPhase.COMPLETE)return;
+                long tick=h.getTick(),now=System.nanoTime(),elapsed=(now-started)/1_000_000;
+                boolean slow=watchdog.update(tick,now);
+                if(!slow&&tick%1000!=0&&elapsed<LIMIT_MS&&table.phase()!=WorkerPhase.COMPLETE)return;
                 int correct=0;
                 int[] layerCorrect=new int[HEIGHT];
                 for(var e:expected)if(BuilderPlacementState.matches(level.getBlockState(e.pos()),e.state())){
@@ -172,14 +174,14 @@ public final class BuilderHandFullGameTest {
                         +" completedThroughOffset="+highestComplete+" highestTouchedOffset="+highestTouched
                         +" layers="+java.util.Arrays.toString(layerCorrect)+" problem="+table.problem());
                 boolean complete=table.phase()==WorkerPhase.COMPLETE;
-                if(complete||elapsed>=LIMIT_MS||tick-lastProgress[0]>=12000){
+                if(complete||slow||elapsed>=LIMIT_MS||tick-lastProgress[0]>=12000){
                     String outcome=complete?(correct==expected.size()?(omittedCount==0?"PASS":"UNSUPPORTED_REMAINDER"):"MISMATCH"):
-                            elapsed>=LIMIT_MS?"TIME_LIMIT":"STALL";
+                            slow?"LOW_TPS":elapsed>=LIMIT_MS?"TIME_LIMIT":"STALL";
                     System.out.println("[HAND FULL RESULT] outcome="+outcome+" correct="+correct
                             +" total="+expected.size()+" unsupportedExcluded="+omittedCount+" best="+best[0]+" tick="+tick+" elapsedMs="+elapsed
                             +" completedThroughSourceLayer="+(57+highestComplete)+" highestTouchedSourceLayer="+(57+highestTouched)
                             +" layers="+java.util.Arrays.toString(layerCorrect)+" targets="+java.util.Arrays.toString(perLayer)
-                            +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" ledger="+ledger+" problem="+table.problem());
+                            +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" recentTPS="+watchdog.recentTps()+" lowTpsMs="+watchdog.lowMillis(now)+" ledger="+ledger+" problem="+table.problem());
                     var missing=new java.util.TreeMap<String,Integer>();int samples=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());
