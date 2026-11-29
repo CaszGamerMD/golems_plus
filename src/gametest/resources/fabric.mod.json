@@ -30,7 +30,8 @@
       "com.caszgamermd.golemsplus.builder.BuilderEscapeTransitionGameTest",
       "com.caszgamermd.golemsplus.builder.BuilderLoweredFloorNavigationGameTest",
       "com.caszgamermd.golemsplus.builder.BuilderPropellerGameTest",
-      "com.caszgamermd.golemsplus.builder.BuilderPropellerRecoveryGameTest"
+      "com.caszgamermd.golemsplus.builder.BuilderPropellerRecoveryGameTest",
+      "com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest"
     ]
   }
 }
