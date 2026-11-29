@@ -72,8 +72,7 @@ public final class BuilderWaterNeighborhood {
             BlockState expected=BuilderBlockResolver.expectedState(neighbor.cell().state(),rotation,mirror);
             if(expected==null)return false;
             BlockState actual=world.getBlockState(neighbor.pos());
-            if(expected.is(net.minecraft.world.level.block.Blocks.FARMLAND)
-                    ||expected.is(net.minecraft.world.level.block.Blocks.DIRT)){
+            if(BuilderPlacementState.flexibleSoil(expected)){
                 if(!BuilderPlacementState.matches(actual,expected))return false;
             }else if(actual.getBlock()!=expected.getBlock())return false;
         }

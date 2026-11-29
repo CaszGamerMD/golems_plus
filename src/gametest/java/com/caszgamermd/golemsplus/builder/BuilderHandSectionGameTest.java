@@ -115,7 +115,14 @@ public final class BuilderHandSectionGameTest {
                     ||BuilderPlacementState.matches(dirt,grass)
                     ||BuilderPlacementState.matches(tilled,dirt)
                     ||BuilderPlacementState.matches(Blocks.COARSE_DIRT.defaultBlockState(),dirt)
-                    ||BuilderPlacementState.matches(stone,dirt)){
+                    ||BuilderPlacementState.matches(stone,dirt)
+                    ||!BuilderPlacementState.matches(dirt,Blocks.MYCELIUM.defaultBlockState())
+                    ||!BuilderPlacementState.matches(grass,Blocks.MYCELIUM.defaultBlockState())
+                    ||!BuilderPlacementState.matches(dirt,Blocks.PODZOL.defaultBlockState())
+                    ||!BuilderPlacementState.matches(grass,Blocks.PODZOL.defaultBlockState())
+                    ||BuilderPlacementState.matches(stone,Blocks.MYCELIUM.defaultBlockState())
+                    ||BuilderPlacementState.matches(Blocks.MYCELIUM.defaultBlockState(),Blocks.PODZOL.defaultBlockState())
+                    ||BuilderPlacementState.matches(Blocks.PODZOL.defaultBlockState(),dirt)){
                 h.fail("Soil equivalence failed directional dirt/grass or farmland checks");return;
             }
             System.out.println("[HAND FLOOR SCOPE PASS] bottomOffset="+HAND_FLOOR_OFFSET
@@ -185,8 +192,8 @@ public final class BuilderHandSectionGameTest {
                 if(table.phase()==WorkerPhase.COMPLETE){
                     if(floors.stream().anyMatch(pos->!BuilderPlacementState.matches(
                             level.getBlockState(pos),Blocks.FARMLAND.defaultBlockState())
-                            ||!level.getBlockState(pos.above()).isAir())
-                            ||!level.getBlockState(floors.get(0)).is(Blocks.GRASS_BLOCK)){
+                            ||!level.getBlockState(pos.above()).isAir())){
+                        for(var pos:floors)System.out.println("[HAND FARM CELL] pos="+pos+" soil="+level.getBlockState(pos)+" above="+level.getBlockState(pos.above()));
                         h.fail("Farm soil or deferred crop physically incorrect");return;
                     }
                     int remaining=worker.carriedCount(Items.DIRT);

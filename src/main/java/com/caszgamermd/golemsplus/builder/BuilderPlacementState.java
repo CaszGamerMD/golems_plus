@@ -51,12 +51,20 @@ public final class BuilderPlacementState {
     private static boolean farmSoil(BlockState actual){
         return actual.is(Blocks.DIRT)||actual.is(Blocks.GRASS_BLOCK)||actual.is(Blocks.FARMLAND);
     }
+    /** Soil targets with explicitly allowed construction substitutions. */
+    public static boolean flexibleSoil(BlockState schematic){
+        return schematic.is(Blocks.DIRT)||schematic.is(Blocks.FARMLAND)
+                ||schematic.is(Blocks.MYCELIUM)||schematic.is(Blocks.PODZOL);
+    }
     public static boolean matches(BlockState actual,BlockState schematic){
         if(schematic.is(Blocks.FARMLAND))return farmSoil(actual);
         // Dirt can grow grass while a large job is running or paused.
         // This is directional: explicit grass still requires grass, and
-        // coarse dirt, rooted dirt, farmland and other soil remain distinct.
+        // coarse dirt and rooted dirt remain distinct. Mycelium and podzol
+        // may instead be ordinary dirt or grass, not each other.
         if(schematic.is(Blocks.DIRT)&&actual.is(Blocks.GRASS_BLOCK))return true;
+        if((schematic.is(Blocks.MYCELIUM)||schematic.is(Blocks.PODZOL))
+                &&(actual.is(Blocks.DIRT)||actual.is(Blocks.GRASS_BLOCK)))return true;
         // A schematic flow cell has no required block: its presence, level
         // and absence must never invalidate the construction audit.
         if(optionalWaterFlow(schematic))return true;
