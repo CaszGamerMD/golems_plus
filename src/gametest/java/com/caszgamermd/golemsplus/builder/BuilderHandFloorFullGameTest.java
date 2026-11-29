@@ -125,6 +125,9 @@ public final class BuilderHandFloorFullGameTest {
             UUID job=table.activeOrder();
             long started=System.nanoTime();
             int[] stage={0},best={0},pausedCount={0},pausedCursor={0};
+            var pausedStates=new BlockState[expected.size()];
+            var pausedCompleted=new java.util.BitSet(plan.steps().size());
+            int[] pausedLedgerCount={0};
             long[] lastProgress={h.getTick()},parkedAt={-1},pauseAt={-1};
             System.out.println("[HAND FLOOR START] workers="+WORKERS+" y="+origin.getY()+" expected="+expected.size()+" steps="+plan.steps().size());
             h.startSequence().thenExecuteFor(100000000,()->{
@@ -139,17 +142,53 @@ public final class BuilderHandFloorFullGameTest {
                 }
                 if(stage[0]==0&&correct>=5000&&correct<expected.size()){
                     pausedCount[0]=correct;pausedCursor[0]=table.builderCursor();
+                    for(int i=0;i<expected.size();i++)pausedStates[i]=level.getBlockState(expected.get(i).pos());
+                    for(int i=0;i<plan.steps().size();i++)if(table.builderStepCompletedForMaterials(i))pausedCompleted.set(i);
+                    pausedLedgerCount[0]=pausedCompleted.cardinality();
                     table.setPhase(WorkerPhase.PAUSED);stage[0]=1;pauseAt[0]=tick;
-                    System.out.println("[HAND FLOOR PAUSE] correct="+correct+" tick="+tick);
+                    System.out.println("[HAND FLOOR PAUSE] correct="+correct+" tick="+tick+" completedIndices="+pausedLedgerCount[0]);
                 }else if(stage[0]==1){
                     if(!job.equals(table.activeOrder())||table.builderCursor()!=pausedCursor[0]
                             ||table.phase()!=WorkerPhase.PAUSED){
                         h.fail("HAND floor pause lost job or construction progress");return;
                     }
+                    for(int i=0;i<plan.steps().size();i++){
+                        if(pausedCompleted.get(i)!=table.builderStepCompletedForMaterials(i)){
+                            System.out.println("[HAND PAUSE LEDGER CHANGE] index="+i+" step="+plan.steps().get(i));
+                            h.fail("Builder advanced or reopened a completion index while paused");return;
+                        }
+                    }
                     if(BuilderBuildService.canResumePausedBuild(level,table)){
                         if(parkedAt[0]<0)parkedAt[0]=tick;
                         if(tick-parkedAt[0]>=40){
-                            if(correct!=pausedCount[0]){h.fail("Paused floor changed physical completion");return;}
+                            if(correct!=pausedCount[0]){
+                                // Compare actual before/after cell states, not just counts.
+                                // Preserve strict physical validation until the cause is known.
+                                var transitions=new java.util.TreeMap<String,Integer>();
+                                int lost=0,gained=0,changed=0;
+                                for(int i=0;i<expected.size();i++){
+                                    var e=expected.get(i);
+                                    var before=pausedStates[i];
+                                    var after=level.getBlockState(e.pos());
+                                    if(before.equals(after))continue;
+                                    boolean was=BuilderPlacementState.matches(before,e.state());
+                                    boolean is=BuilderPlacementState.matches(after,e.state());
+                                    if(was&&!is)lost++;
+                                    if(!was&&is)gained++;
+                                    String key=e.state()+" | "+before+" -> "+after;
+                                    transitions.merge(key,1,Integer::sum);
+                                    if(changed++<32)System.out.println("[HAND PAUSE CELL CHANGE] pos="+e.pos()
+                                            +" expected="+e.state()+" before="+before+" after="+after
+                                            +" wasMatching="+was+" nowMatching="+is);
+                                }
+                                System.out.println("[HAND PAUSE DIAGNOSIS] before="+pausedCount[0]+" after="+correct
+                                        +" lost="+lost+" gained="+gained+" changed="+changed
+                                        +" ledgerUnchanged="+pausedLedgerCount[0]+" transitions="+transitions);
+                                for(var worker:crew)System.out.println("[HAND PAUSE CREW] id="+worker.getUUID()
+                                        +" pos="+worker.blockPosition()+" empty="+worker.isEmpty()
+                                        +" box="+worker.hasSupplyBox()+" gravityFree="+worker.isNoGravity());
+                                h.fail("Paused floor changed physical completion; see cell-level diagnostics");return;
+                            }
                             table.setPhase(WorkerPhase.WORKING);stage[0]=2;lastProgress[0]=tick;
                             System.out.println("[HAND FLOOR RESUME] correct="+correct+" tick="+tick+" recallTicks="+(tick-pauseAt[0]));
                         }
