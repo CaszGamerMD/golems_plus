@@ -9,6 +9,7 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlightProgress.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlanner.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlanIdentityCache.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSpatialIndex.java'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFullGameTest.java'
       - '.github/workflows/hand-full-endurance.yml'
 permissions:
@@ -59,8 +60,8 @@ jobs:
           d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandFullGameTest']
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
-      - name: Verify forward-progress watchdog and constant-time plan-cache hits
-        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest'
+      - name: Verify watchdog, plan cache and packed coordinate index
+        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest'
       - name: Build until full completion, stall or four-hour limit
         shell: bash
         run: |
@@ -73,7 +74,7 @@ jobs:
         run: |
           if test -s "$HAND_PROFILE_PATH"; then
             jfr view hot-methods "$HAND_PROFILE_PATH" | tee "$RUNNER_TEMP/hand-hot-methods.txt"
-            jfr view hot-threads "$HAND_PROFILE_PATH" | tee "$RUNNER_TEMP/hand-hot-threads.txt"
+            java scripts/HandProfileSummary.java "$HAND_PROFILE_PATH" | tee "$RUNNER_TEMP/hand-hot-threads.txt"
           fi
       - uses: actions/upload-artifact@v4
         if: always()

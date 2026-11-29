@@ -364,7 +364,7 @@ public final class BuilderConstructionPlanner {
         // Never cache by file path: the same placed schematic has different
         // world coordinates after moving or rotating its placement.
         return schematicStates.get(steps,new SchematicTransform(rotation,mirror),()->{
-            Map<BlockPos,BlockState> expected=new java.util.HashMap<>();
+            var expected=new BuilderSpatialIndex.Builder<BlockState>(steps.size());
             for(var cell:steps){
                 if(cell.ignorePlant())continue;
                 var state=BuilderBlockResolver.resolve(
@@ -384,7 +384,7 @@ public final class BuilderConstructionPlanner {
                             resolved.state());
                 }
             }
-            return Map.copyOf(expected);
+            return expected.freeze();
         });
     }
     private static double score(BuilderGolem worker,BlockPos target,
