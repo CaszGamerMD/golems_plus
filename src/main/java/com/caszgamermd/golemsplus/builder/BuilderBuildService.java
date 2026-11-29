@@ -703,7 +703,7 @@ public final class BuilderBuildService {
                 BuildSite.Mirror.values()[table.builderMirror()]);
         if(state==null)return;
         if(!BuilderPlacementState.matches(level.getBlockState(target),
-                    state.state())&&!state.state().canSurvive(level,target))return;
+                    state.state(),step.encodedState())&&!state.state().canSurvive(level,target))return;
         BlockPos stance=choice.stance();
         if(stance!=null&&!BuilderConstructionPlanner.safeStand(
                 level,worker,target,stance))return;
@@ -1823,7 +1823,7 @@ public final class BuilderBuildService {
                         BuildSite.Rotation.values()[table.builderRotation()/90],
                         BuildSite.Mirror.values()[table.builderMirror()]):java.util.Map.<BlockPos,BlockState>of();
             boolean primaryComplete=BuilderPlacementState.matches(
-                    existing,state.state())||BuilderChestWork.pendingHalf(level,pos,existing,state.state(),chestPlan);
+                    existing,state.state(),step.encodedState())||BuilderChestWork.pendingHalf(level,pos,existing,state.state(),chestPlan);
             if(!primaryComplete&&state.state().getBlock() instanceof net.minecraft.world.level.block.BaseRailBlock
                     &&!BuilderWaterPass.isWaterlogPass(step.encodedState())&&existing.getFluidState().isSource()){
                 var finalRail=BuilderConstructionPlanner.schematicStates(plan.steps(),

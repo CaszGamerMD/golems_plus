@@ -59,7 +59,7 @@ public final class BuilderHandFloorFullGameTest {
                 BlockPos at=origin.offset(i%W,0,i/W);
                 String raw=PALETTE[k];
                 cells.add(new LitematicFileReader.Block(at.getX(),at.getY(),at.getZ(),raw));
-                if(k==5){farmland++;raw="minecraft:dirt";}
+                if(k==5)farmland++; // keep original farmland for scoped verification
                 if(k==14){flow++;continue;}
                 var want=BuilderBlockResolver.expectedState(raw,site.rotation(),site.mirror());
                 if(want==null)unsupported.merge(raw,1,Integer::sum);

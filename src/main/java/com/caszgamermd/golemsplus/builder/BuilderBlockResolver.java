@@ -45,7 +45,11 @@ public final class BuilderBlockResolver {
         Identifier identifier=Identifier.tryParse(id);
         if(identifier==null||!BuiltInRegistries.BLOCK.containsKey(identifier))return null;
         Block block=BuiltInRegistries.BLOCK.getValue(identifier);
-        Item item=block.asItem();
+        // Placement is paid dirt, but read-only schematic checks retain the
+        // source farmland intent so grass or already-tilled soil qualifies.
+        if(id.equals("minecraft:farmland")&&!expectedOnly)
+            return new Resolved(net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState(),Items.DIRT);
+        Item item=id.equals("minecraft:farmland")?Items.DIRT:block.asItem();
         // Redstone wire is placed by the REDSTONE dust item, not by a
         // conventional BlockItem. Its power and side connections are
         // world-derived and already compared dynamically by

@@ -1352,7 +1352,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             var desired=com.caszgamermd.golemsplus.builder.BuilderBlockResolver.resolve(step.encodedState(),rotation,mirror);
             if(desired==null)continue;
             var actual=server.getBlockState(at);
-            if(com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state()))continue;
+            if(com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState()))continue;
             // Paid blocks physically moved by a planned piston are not missing materials.
             if(com.caszgamermd.golemsplus.builder.BuilderPistonWork.displacementMatches(
                     server,at,desired.state(),steps,rotation,mirror))continue;
@@ -1981,7 +1981,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             var actual=server.getBlockState(at);
             // The final audit must use the same completion rules as the
             // placement transaction and the late physical repair audit.
-            if(com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state()))continue;
+            if(com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState()))continue;
             if(com.caszgamermd.golemsplus.builder.BuilderPistonWork.displacementMatches(
                     server,at,desired.state(),steps,rotation,mirror))continue;
             if(wetCells.contains(at)&&!com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterlogPass(step.encodedState())
@@ -1994,11 +1994,11 @@ public final class WorkerStationBlockEntity extends BlockEntity
                         ||desired.state().is(net.minecraft.world.level.block.Blocks.STICKY_PISTON))
                         &&(actual.is(net.minecraft.world.level.block.Blocks.PISTON)
                         ||actual.is(net.minecraft.world.level.block.Blocks.STICKY_PISTON))
-                        &&!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state())
+                        &&!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState())
                     ||com.caszgamermd.golemsplus.builder.BuilderRailSlope.canReshapePaidSlope(server,at,desired.state())
-                        &&!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state())
+                        &&!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState())
                     ||com.caszgamermd.golemsplus.builder.BuilderWaterPass.isBubbleColumn(step.encodedState())
-                        &&!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state())
+                        &&!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState())
                     ||com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterlogPass(step.encodedState())
                         &&actual.getBlock()==desired.state().getBlock()&&!actual.getFluidState().isSource())reopen.add(i);
         }

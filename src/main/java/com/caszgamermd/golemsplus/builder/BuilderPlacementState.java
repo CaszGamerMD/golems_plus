@@ -41,7 +41,18 @@ public final class BuilderPlacementState {
     public static boolean optionalWaterFlow(BlockState schematic){
         return schematic.is(Blocks.WATER)&&!schematic.getFluidState().isSource();
     }
+    /** Preserve the source farmland intent even when the placement resolver
+     * returns a dirt block. Ordinary dirt remains an exact material. */
+    public static boolean matches(BlockState actual,BlockState schematic,String encoded){
+        if("minecraft:farmland".equals(BuilderMultiblock.blockId(encoded)))
+            return farmSoil(actual);
+        return matches(actual,schematic);
+    }
+    private static boolean farmSoil(BlockState actual){
+        return actual.is(Blocks.DIRT)||actual.is(Blocks.GRASS_BLOCK)||actual.is(Blocks.FARMLAND);
+    }
     public static boolean matches(BlockState actual,BlockState schematic){
+        if(schematic.is(Blocks.FARMLAND))return farmSoil(actual);
         // A schematic flow cell has no required block: its presence, level
         // and absence must never invalidate the construction audit.
         if(optionalWaterFlow(schematic))return true;

@@ -78,7 +78,7 @@ public final class BuilderHandSectionGameTest {
                     }
                     below++;
                 }else if(step.y()==floor){
-                    if(step.ignorePlant()||!"minecraft:dirt".equals(step.encodedState())
+                    if(step.ignorePlant()||!step.encodedState().startsWith("minecraft:farmland")
                             ||!"minecraft:dirt".equals(step.requiredItem())){
                         h.fail("Farmland must be a paid dirt placement");return;
                     }
@@ -97,9 +97,22 @@ public final class BuilderHandSectionGameTest {
             var clearing=BuilderSiteClearance.targets(snapshot,site);
             if(original.required().getOrDefault("minecraft:dirt",0L)!=4L
                     ||original.required().size()!=2||!original.unsupported().isEmpty()
-                    ||clearing.stream().filter(t->t.state().equals("minecraft:dirt")).count()!=4
+                    ||clearing.stream().filter(t->t.state().startsWith("minecraft:farmland")).count()!=4
                     ||clearing.stream().filter(t->t.state().equals("golems_plus:skip")).count()!=4){
                 h.fail("Dirt material or crop clearance plan incorrect");return;
+            }
+            var dirt=Blocks.DIRT.defaultBlockState();
+            var grass=Blocks.GRASS_BLOCK.defaultBlockState();
+            var tilled=Blocks.FARMLAND.defaultBlockState();
+            var stone=Blocks.STONE.defaultBlockState();
+            String raw="minecraft:farmland[moisture=7]";
+            if(!BuilderPlacementState.matches(grass,dirt,raw)
+                    ||!BuilderPlacementState.matches(tilled,dirt,raw)
+                    ||!BuilderPlacementState.matches(dirt,tilled)
+                    ||BuilderPlacementState.matches(stone,dirt,raw)
+                    ||BuilderPlacementState.matches(grass,dirt,"minecraft:dirt")
+                    ||BuilderPlacementState.matches(grass,dirt)){
+                h.fail("Farmland equivalence escaped its intended scope");return;
             }
             System.out.println("[HAND FLOOR SCOPE PASS] bottomOffset="+HAND_FLOOR_OFFSET
                     +" worldY="+floor+" excluded="+below+" dirt="+soil+" deferredCrops="+plants
@@ -140,6 +153,9 @@ public final class BuilderHandSectionGameTest {
                     "minecraft:farmland[moisture=7]"));
             cells.add(new LitematicFileReader.Block(pos.getX(),pos.getY()+1,pos.getZ(),crops[i]));
         }
+        // Existing grass and already-tilled soil must not be mined or paid for.
+        level.setBlock(floors.get(0),Blocks.GRASS_BLOCK.defaultBlockState(),3);
+        level.setBlock(floors.get(1),Blocks.FARMLAND.defaultBlockState(),3);
         var owner=h.makeMockServerPlayerInLevel().getUUID();
         try{
             byte[] bytes=BuilderPlacementSnapshot.encode("Paid farmland dirt",cells,List.of());
@@ -163,15 +179,17 @@ public final class BuilderHandSectionGameTest {
             }
             h.onEachTick(()->{
                 if(table.phase()==WorkerPhase.COMPLETE){
-                    if(floors.stream().anyMatch(pos->!level.getBlockState(pos).is(Blocks.DIRT)
-                            ||!level.getBlockState(pos.above()).isAir())){
+                    if(floors.stream().anyMatch(pos->!BuilderPlacementState.matches(
+                            level.getBlockState(pos),Blocks.FARMLAND.defaultBlockState())
+                            ||!level.getBlockState(pos.above()).isAir())
+                            ||!level.getBlockState(floors.get(0)).is(Blocks.GRASS_BLOCK)){
                         h.fail("Farm soil or deferred crop physically incorrect");return;
                     }
                     int remaining=worker.carriedCount(Items.DIRT);
                     for(int i=0;i<stock.getContainerSize();i++)
                         if(stock.getItem(i).is(Items.DIRT))remaining+=stock.getItem(i).getCount();
-                    if(remaining!=12){h.fail("Expected exactly four paid dirt blocks");return;}
-                    System.out.println("[HAND FARM DIRT PASS] dirt=4 deferredCrops=4 remaining=12");
+                    if(remaining!=14){h.fail("Expected exactly two paid dirt blocks, preserving existing soil; remaining="+remaining);return;}
+                    System.out.println("[HAND FARM DIRT PASS] soil=4 paidDirt=2 deferredCrops=4 remaining=14");
                     h.succeed();return;
                 }
                 if(h.getTick()>=1900)h.fail("Farm dirt construction stalled: "+table.problem());

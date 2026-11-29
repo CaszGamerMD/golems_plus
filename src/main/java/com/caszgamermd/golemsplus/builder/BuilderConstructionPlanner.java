@@ -662,7 +662,7 @@ public final class BuilderConstructionPlanner {
                     &&BuilderPistonWork.displacementMatches(world,target,state.state(),builtSchematic))
                 return new Choice(idx,null,false,true,examined);
             boolean primaryMatches=BuilderPlacementState.matches(
-                    actual,state.state())||BuilderChestWork.pendingHalf(world,target,actual,state.state(),builtSchematic);
+                    actual,state.state(),step.encodedState())||BuilderChestWork.pendingHalf(world,target,actual,state.state(),builtSchematic);
             if(!primaryMatches&&state.state().getBlock() instanceof net.minecraft.world.level.block.BaseRailBlock
                     &&!BuilderWaterPass.isWaterlogPass(step.encodedState())&&actual.getFluidState().isSource()){
                 BlockState finalRail=builtSchematic.get(target);

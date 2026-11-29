@@ -43,8 +43,7 @@ public final class BuilderSiteClearance {
         for(var block:schematic.blocks()){
             var pos=site.locate(new BuilderMaterialPlan.Placement(
                     block.x(),block.y(),block.z(),block.state(),null));
-            String state=BuilderFarmSoil.farmland(block)?"minecraft:dirt":
-                    BuilderFarmSoil.fieldCrop(block.state())&&farmland.contains(
+            String state=BuilderFarmSoil.fieldCrop(block.state())&&farmland.contains(
                             new BuilderMultiblock.Cell(block.x(),block.y()-1,block.z()))?
                             "golems_plus:skip":block.state();
             positions.put(new BlockPos(pos.x(),pos.y(),pos.z()),state);
@@ -141,7 +140,7 @@ public final class BuilderSiteClearance {
                     BuilderWaterPass.dryState(step.state()),
                     BuildSite.Rotation.values()[table.builderRotation()/90],
                     BuildSite.Mirror.values()[table.builderMirror()]):null;
-            if(BuilderPlacementState.matches(existing,expected)
+            if(BuilderPlacementState.matches(existing,expected,step.state())
                     ||BuilderWaterPass.isBubbleColumn(step.state())
                         &&existing.is(Blocks.WATER)
                     ||dryExpected!=null&&BuilderPlacementState.matches(

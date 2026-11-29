@@ -103,7 +103,8 @@ public final class BuilderMaterialRules {
             boolean ignored=step.ignorePlant()||outside||IGNORE.equals(rule);
             String state=step.encodedState();
             String item=step.requiredItem();
-            if(!ignored&&rule!=null&&!rule.isBlank()){
+            if(!ignored&&rule!=null&&!rule.isBlank()
+                    &&!("minecraft:dirt".equals(rule)&&"minecraft:farmland".equals(BuilderMultiblock.blockId(state)))){
                 String rewritten=rewrittenState(
                         BuilderWaterPass.originalState(state),rule);
                 if(rewritten!=null){

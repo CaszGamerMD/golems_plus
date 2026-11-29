@@ -88,8 +88,8 @@ public final class BuilderConstructionPlan {
             boolean ignored=pistonHead||deferredCrop||BuilderMultiblock.blockId(b.state()).equals("minecraft:spawner")
                     ||ignorePlants&&BuilderVegetation.ignoreSchematicState(b.state());
             boolean waterlogged=!ignored&&BuilderWaterPass.isWaterlogged(b.state());
-            String dry=BuilderFarmSoil.farmland(b)?"minecraft:dirt":
-                    waterlogged?BuilderWaterPass.dryState(b.state()):b.state();
+            // Preserve farmland intent in the indexed step; the resolver supplies dirt.
+            String dry=waterlogged?BuilderWaterPass.dryState(b.state()):b.state();
             boolean verifyPiston=pistonHead;
             boolean verifyFlow=BuilderDeferredState.flowing(dry);
             if(pistonBases.contains(BuilderMultiblock.cell(b)))dry=BuilderPistonWork.neutral(dry);

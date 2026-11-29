@@ -363,7 +363,7 @@ final class BuilderCrewRecovery {
             var desired=BuilderBlockResolver.resolve(step.encodedState(),rotation,mirror);
             if(desired==null)continue;
             var actual=level.getBlockState(at);
-            if(BuilderPlacementState.matches(actual,desired.state())){
+            if(BuilderPlacementState.matches(actual,desired.state(),step.encodedState())){
                 if(table.claimPreferredBuilderZoneStep(worker.getUUID(),List.of(i),steps,i)==i){
                     table.recordBuilderPlacement(step.requiredItem());
                     if(table.completeBuilderStep(worker.getUUID(),i)){

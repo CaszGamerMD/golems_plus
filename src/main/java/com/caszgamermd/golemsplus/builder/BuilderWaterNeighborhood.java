@@ -70,7 +70,11 @@ public final class BuilderWaterNeighborhood {
         for(var neighbor:neighbors(step)){
             if(!world.hasChunkAt(neighbor.pos()))return false;
             BlockState expected=BuilderBlockResolver.expectedState(neighbor.cell().state(),rotation,mirror);
-            if(expected==null||world.getBlockState(neighbor.pos()).getBlock()!=expected.getBlock())return false;
+            if(expected==null)return false;
+            BlockState actual=world.getBlockState(neighbor.pos());
+            if(expected.is(net.minecraft.world.level.block.Blocks.FARMLAND)){
+                if(!BuilderPlacementState.matches(actual,expected))return false;
+            }else if(actual.getBlock()!=expected.getBlock())return false;
         }
         if(BuilderWaterPass.isWaterlogPass(step.encodedState())){
             var host=BuilderBlockResolver.expectedState(BuilderWaterPass.dryState(
