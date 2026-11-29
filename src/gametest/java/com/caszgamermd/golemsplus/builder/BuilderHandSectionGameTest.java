@@ -26,6 +26,78 @@ import net.minecraft.server.level.TicketType;
 public final class BuilderHandSectionGameTest {
     private static final String LAYER="1111111111111111111111111111111111111111000000010000222222220000";
     private static final int EXPECTED=147, STOCK=320;
+    // Verified from the original HAND's packed region: Position.y=-122,
+    // Size.y=273, 5,064 farmland cells at zero-based bottom layer 57.
+    // For a rebased placement, start at the BOUNDING minimum Y + 57,
+    // not at the crop layer or the Litematica placement anchor.
+    private static final int HAND_FLOOR_OFFSET=57;
+    @GameTest(structure="golems_plus_gametest:dome_arena",maxTicks=80,skyAccess=true)
+    public void handStartsAtActualFarmlandFloor(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos station=h.absolutePos(new BlockPos(4,2,4));
+        h.setBlock(4,2,4,WorksiteContent.BUILDER_TABLE);
+        if(!(level.getBlockEntity(station) instanceof WorkerStationBlockEntity table)){
+            h.fail("Missing HAND floor Planner");return;
+        }
+        // Rebase the original vertical coordinates to put the farm at
+        // this test arena's buildable Y. The entire source bottom is 57 below.
+        int floor=h.absolutePos(new BlockPos(12,3,12)).getY();
+        int lowestY=floor-HAND_FLOOR_OFFSET;
+        // Four verified original columns (raw x,z indices); each has
+        // deepslate below, hydrated farmland at floor, mature crop above.
+        int[][] sourceXZ={{12,51},{99,51},{49,30},{28,113}};
+        String[] crops={"minecraft:carrots[age=7]","minecraft:potatoes[age=7]",
+                "minecraft:wheat[age=7]","minecraft:beetroots[age=3]"};
+        var cells=new ArrayList<LitematicFileReader.Block>();
+        for(int i=0;i<crops.length;i++){
+            int x=station.getX()+sourceXZ[i][0],z=station.getZ()+sourceXZ[i][1];
+            cells.add(new LitematicFileReader.Block(x,floor-1,z,"minecraft:deepslate[axis=y]"));
+            cells.add(new LitematicFileReader.Block(x,floor,z,"minecraft:farmland[moisture=7]"));
+            cells.add(new LitematicFileReader.Block(x,floor+1,z,crops[i]));
+        }
+        try{
+            var snapshot=BuilderPlacementSnapshot.decode(
+                    BuilderPlacementSnapshot.encode("HAND farmland columns",cells,List.of()));
+            var site=BuilderPlacementSnapshot.worldSpaceSite();
+            var original=BuilderConstructionPlan.create(snapshot,site);
+            var owner=h.makeMockServerPlayerInLevel().getUUID();
+            if(!table.claimIfUnowned(owner)||!table.setPlacedBuilderPlan(owner,
+                    "placed-hand-floor-fixture.gpb","HAND farmland columns",station,0,0,
+                    original.steps().size(),original.unsupported().size())
+                    ||!table.setBuilderStartY(owner,lowestY+HAND_FLOOR_OFFSET)
+                    ||!table.setBuilderHeightMode(owner,BuilderMaterialRules.FROM_Y_UP)){
+                h.fail("Planner refused inclusive farmland starting Y");return;
+            }
+            var filtered=BuilderMaterialRules.apply(original.steps(),table.builderMaterialRules(),
+                    table.builderStartY(),table.builderHeightMode(),site.rotation(),site.mirror());
+            int below=0,soil=0,plants=0;
+            for(var step:filtered){
+                if(step.y()<floor){
+                    if(!step.ignorePlant()||step.requiredItem()!=null){
+                        h.fail("Below-floor task retained material demand");return;
+                    }
+                    below++;
+                }else{
+                    if(step.ignorePlant()){
+                        h.fail("Farmland or crop incorrectly skipped");return;
+                    }
+                    if(step.y()==floor)soil++;
+                    else if(step.y()==floor+1)plants++;
+                }
+            }
+            if(below!=4||soil!=4||plants!=4||table.builderStartY()!=floor
+                    ||!table.builderIncludesY(floor)||table.builderIncludesY(floor-1)){
+                h.fail("HAND farmland start did not preserve inclusive floor scope");return;
+            }
+            // Unsupported states remain visible; this is a scope test,
+            // not a claim that crop/soil placement is physically supported.
+            System.out.println("[HAND FLOOR SCOPE PASS] bottomOffset="+HAND_FLOOR_OFFSET
+                    +" worldY="+floor+" excluded="+below+" farmland="+soil+" crops="+plants
+                    +" unsupported="+original.unsupported());
+            h.succeed();
+        }catch(Exception e){h.fail("HAND farmland scope test failed: "+e);}
+    }
+
     private record Target(BlockPos pos,Block block){}
     private static int stockCount(Container stock){
         int count=0;
