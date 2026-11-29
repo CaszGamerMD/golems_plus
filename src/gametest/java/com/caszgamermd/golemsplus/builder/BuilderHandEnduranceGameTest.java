@@ -34,7 +34,7 @@ public final class BuilderHandEnduranceGameTest {
         "minecraft:brown_wool","minecraft:light_gray_terracotta"
     };
     private static final String DATA="H4sIAAAAAAAC/+2aDZPiIAyGTe4WKllvrXr//69eP2zLR4C0ArfjbHbmWh3luZcYQklOpx/7sTczRITNhlf4fkD/jfrAP85fcyC0nlJ4Q4U/U/p2U3pprRDeDeiPXxs4jN9W4f8Atp7SNfMuWbgNcMiD2BY4RkhL4GzNgVgf+AtoNv28VgVOnA/XJnIlmM+yqKWhoTAGqqmctg+ZFdEppi3MprhXkQdwLyGP4SbkUXl6GWHvzQGRx+UdEqlf5e0U+TpumtrGPPm0luJJieV4MmJJnoRYlpcn0pEwT96Qbqkvp1HfKwDv8V0P3S7liffLg+LzWZ448KKzOjpQQHTO90S8CHD+waSJnwNNKQVfo8F4hxqyPJ64/ECjRJxhygEO+yYVV7rwWOIaETwR0MywbgTOpjZjkRuPAVr5/bZGxxbCz8GN9e9oZ7X+LyAI/Lt+WHuAVMT7GgHOyrcueEchxvQxGt0lxiE6U5c2G+nxPKC/pFlEOW7yZYznEYM1dCWC7SfHb8Z7v7OJIc8BMmv2TIR9+tbfK8NziFySGIlaHTHgeRaQT0q3C6pj9snyLGIkC8LmL99vJoxD+zWmMyNpNmWDOm7A7gE+kwJf4akOUhIrANV+IETj7czGn/8+xIFUXt9o1yiRA6JSVYhVgbQDCCYSdybjR+d65YFUxYOJOSVmi67KGDMy8TNaCMjPKcU8uMtf/OeuQqBS1SRSVR633lBd4FUK9POg1I/e9Xz9jgpL8hjiAPTCUxcFaj/1Mwq7iP98P4ryJLSe0jywLE+pvzkgFgaCDCj1Y359hW+nsDBR8CstCByLb4LAj/nPZPJg4F8akGHgn+o5kVSokEvAWG5GGRdWBSoZEOLPfVE/Rq5GDKwXFaeqRJBt9cGUAv4WPlsA6xeTed0FzyHIP8w03eqfUhKz+5WMofyRW+TFr3HQbhm9C687gGvwd5Hnw06gEBMHNceegNM8wl0nUfgyEHcefYHMh2YZ37shTJ7uaY54zu07d+rLHV9CJIeTaEozQLaKFyGKfIjM4Z7OlvGAz3ECH2K+rMceQuswDolMPg515gCaB94uPaORsmEx7mN6hkiZ2ujIYw7Z8z6cDtn7dBGBLZX0rCOzPnzm3D5ZJuGKQX3wvGieCk0qDtdR+mQhyCdavLGMJ/Lh3OS2fc0hUrrE7fDmymHeh+SX9CxipLK+lfP6IFNjyPN8uOGWb/X6kamsE6vPmlizrGwmVPgRLsh9oiBrl537eEnWWUuf3YmEAFf+K32i5LwQo7wZqmd3Tq2XNN1oTHx+JKa7MSjJW5UinudL7sP9hb5Zt0n7fpr2HUPte6LYzf+xm8Z9Zrs66Rp37rXvTXxV5LEW08b9pSe7LLWvCbJt027jtuQyjdckjPdy/eyS3vLi3fNNe/UtKDGsKjCXutnu7/8DgYv7O64+AAA=";
-    private static final int HEIGHT=13;
+    private static final int HEIGHT=23;
     private record Expected(BlockPos pos,BlockState state){}
     private static boolean excluded(String state){
         String id=BuilderMultiblock.blockId(state);
@@ -76,10 +76,29 @@ public final class BuilderHandEnduranceGameTest {
             int sep=0;while(sep+1<payload.length&&(payload[sep]!=10||payload[sep+1]!=10))sep++;
             String[] palette=new String(payload,0,sep,java.nio.charset.StandardCharsets.UTF_8).split("\n");
             byte[] upper=java.util.Arrays.copyOfRange(payload,sep+2,payload.length);
-            if(upper.length!=W*D*(HEIGHT-1)||palette.length!=160)throw new IllegalStateException("Incorrect upper dimensions");
+            if(upper.length!=W*D*12||palette.length!=160)throw new IllegalStateException("Incorrect upper dimensions");
             for(int i=W*D;i<upper.length;i++)upper[i]^=upper[i-W*D];
             loadLayer(cells,origin,palette,upper,1);
             if(cells.size()!=36720)throw new IllegalStateException("Wrong occupied count "+cells.size());
+            // Original unmodified layers 70..79, with absent mod cells left
+            // in the snapshot so the production skip policy handles them.
+            byte[] extension;
+            try(var resource=BuilderHandEnduranceGameTest.class.getResourceAsStream("/golems_plus_hand/upper-70-79.b64")){
+                if(resource==null)throw new IllegalStateException("Missing extension fixture");
+                try(var in=new GZIPInputStream(new ByteArrayInputStream(Base64.getMimeDecoder().decode(resource.readAllBytes())))){
+                    extension=in.readAllBytes();
+                }
+            }
+            String extensionHash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(extension));
+            if(!extensionHash.equals("5213508b8f67418ead0fa285e18f83eeed213504e577fafeca93d04a0c458dbc"))
+                throw new IllegalStateException("Extension digest mismatch");
+            int end=0;while(end+1<extension.length&&(extension[end]!=10||extension[end+1]!=10))end++;
+            String[] extPalette=new String(extension,0,end,java.nio.charset.StandardCharsets.UTF_8).split("\n");
+            byte[] ext=java.util.Arrays.copyOfRange(extension,end+2,extension.length);
+            if(ext.length!=W*D*10||extPalette.length!=36)throw new IllegalStateException("Extension dimensions");
+            for(int i=W*D;i<ext.length;i++)ext[i]^=ext[i-W*D];
+            loadLayer(cells,origin,extPalette,ext,13);
+            if(cells.size()!=56645)throw new IllegalStateException("Wrong expanded occupied count "+cells.size());
             // Use production planning rules for every naturally skipped cell.
             // Do not silently remove obtainable unsupported blocks.
             var omitted=new java.util.TreeMap<String,Integer>();
@@ -105,7 +124,7 @@ public final class BuilderHandEnduranceGameTest {
                 expected.add(new Expected(at,want));
                 perLayer[at.getY()-origin.getY()]++;
             }
-            System.out.println("[HAND ENDURANCE IMPORT] originalOccupied=41818 deferredFieldCrops=5059 absentOreGrowth=39"
+            System.out.println("[HAND ENDURANCE IMPORT] originalOccupied=61743 deferredFieldCrops=5059 absentOreGrowth=39"
                     +" imported="+sourceCells.size()+" unsupportedExcluded="+omitted+" optionalFlow="+flow+" ignored="+ignored
                     +" scored="+expected.size()+" layerTargets="+java.util.Arrays.toString(perLayer)
                     +" ignorePlants=true ignoredTypes="+ignoredTypes);
@@ -153,14 +172,16 @@ public final class BuilderHandEnduranceGameTest {
                 crew.add(worker);
             }
             if(!table.startPlacedBuilder(id)){h.fail("Start refused");return;}
+            // Request faster ticks in the isolated test server; actual TPS is measured below.
+            level.getServer().tickRateManager().setTickRate(1000.0F);
             long started=System.nanoTime();
             int[] best={0},bestLedger={0},lastClear={0};
             long[] lastProgress={h.getTick()};
             System.out.println("[HAND ENDURANCE START] workers="+WORKERS+" expected="+expected.size()
-                    +" sourceLayers=57..69 steps="+finalPlan.steps().size());
+                    +" sourceLayers=57..79 steps="+finalPlan.steps().size());
             h.startSequence().thenExecuteFor(100000000,()->{
                 long tick=h.getTick(),elapsed=(System.nanoTime()-started)/1_000_000;
-                if(tick%100!=0&&elapsed<1500000&&table.phase()!=WorkerPhase.COMPLETE)return;
+                if(tick%400!=0&&elapsed<1500000&&table.phase()!=WorkerPhase.COMPLETE)return;
                 int correct=0;
                 int[] layerCorrect=new int[HEIGHT];
                 for(var e:expected)if(BuilderPlacementState.matches(level.getBlockState(e.pos()),e.state())){
@@ -177,8 +198,8 @@ public final class BuilderHandEnduranceGameTest {
                 if(!level.getBlockState(sentinel).is(Blocks.GOLD_BLOCK)||!level.getBlockState(lower).is(Blocks.BEDROCK)){
                     h.fail("HAND protection violation");return;
                 }
-                if(tick%1000==0)System.out.println("[HAND ENDURANCE PROGRESS] tick="+tick+" ms="+elapsed
-                        +" correct="+correct+" best="+best[0]+" ledger="+ledger+" cursor="+table.builderCursor()
+                if(tick%2000==0)System.out.println("[HAND ENDURANCE PROGRESS] tick="+tick+" ms="+elapsed
+                        +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" correct="+correct+" best="+best[0]+" ledger="+ledger+" cursor="+table.builderCursor()
                         +" completedThroughOffset="+highestComplete+" highestTouchedOffset="+highestTouched
                         +" layers="+java.util.Arrays.toString(layerCorrect)+" problem="+table.problem());
                 boolean complete=table.phase()==WorkerPhase.COMPLETE;
@@ -189,7 +210,7 @@ public final class BuilderHandEnduranceGameTest {
                             +" total="+expected.size()+" best="+best[0]+" tick="+tick+" elapsedMs="+elapsed
                             +" completedThroughSourceLayer="+(57+highestComplete)+" highestTouchedSourceLayer="+(57+highestTouched)
                             +" layers="+java.util.Arrays.toString(layerCorrect)+" targets="+java.util.Arrays.toString(perLayer)
-                            +" ledger="+ledger+" problem="+table.problem());
+                            +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" ledger="+ledger+" problem="+table.problem());
                     var missing=new java.util.TreeMap<String,Integer>();int samples=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());

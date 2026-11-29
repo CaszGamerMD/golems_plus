@@ -29,6 +29,8 @@ jobs:
           from pathlib import Path
           data=gzip.decompress(base64.b64decode(Path('src/gametest/resources/golems_plus_hand/upper-58-69.b64').read_text()))
           assert hashlib.sha256(data).hexdigest()=='9ed42b762b2ca4b71f38970bab35039e47e3414b2da7a5d900ec174b7d47bf5e'
+          extra=gzip.decompress(base64.b64decode(Path('src/gametest/resources/golems_plus_hand/upper-70-79.b64').read_text()))
+          assert hashlib.sha256(extra).hexdigest()=='5213508b8f67418ead0fa285e18f83eeed213504e577fafeca93d04a0c458dbc'
           p=Path('src/gametest/resources/fabric.mod.json')
           d=json.loads(p.read_text())
           d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandEnduranceGameTest']
