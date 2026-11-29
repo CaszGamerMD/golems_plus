@@ -32,7 +32,8 @@
       "com.caszgamermd.golemsplus.builder.BuilderPropellerGameTest",
       "com.caszgamermd.golemsplus.builder.BuilderPropellerRecoveryGameTest",
       "com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest",
-      "com.caszgamermd.golemsplus.builder.BuilderTpsWatchdogGameTest"
+      "com.caszgamermd.golemsplus.builder.BuilderTpsWatchdogGameTest",
+      "com.caszgamermd.golemsplus.builder.BuilderValidSkipGameTest"
     ]
   }
 }

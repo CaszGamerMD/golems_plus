@@ -1850,6 +1850,10 @@ public final class BuilderBuildService {
                 activity.phase=Action.COMPLETE;
                 return;
             }
+            if(partner==null&&BuilderValidSkips.physics(existing,state.state())
+                    &&table.acceptValidBuilderSkip(plan.steps(),index,false)){
+                activity.phase=Action.COMPLETE;return;
+            }
             boolean partnerComplete=partner==null||BuilderPlacementState.matches(
                     partnerExisting,partnerResolved.state());
             boolean delayedLever=!table.builderCommissioning()

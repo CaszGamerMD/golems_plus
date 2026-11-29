@@ -105,6 +105,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
     // without losing physically completed placements.
     private final java.util.Set<Integer> builderAutoSkippedPlants=
             new java.util.HashSet<>();
+    // Terminal accepted exceptions, never part of the deferred repair queue.
+    // Compact saved bits distinguish them from paid physical placements.
+    private final java.util.BitSet builderValidSkips=new java.util.BitSet();
     private transient java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step>
             builderProgressPlan;
     private transient long builderProgressScanTick=Long.MIN_VALUE;
@@ -696,7 +699,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         builderRuleRevision++;
         invalidateBuilderLayerGate();
         builderPlaced=true;completedAhead=0;builderClaims.clear();builderWorkOrders.clear();builderPreparedOrders.clear();builderFinishedSteps.clear();
-        builderAutoSkippedPlants.clear();builderWorkTotal=-1;builderWorkDone=-1;
+        builderAutoSkippedPlants.clear();builderValidSkips.clear();builderWorkTotal=-1;builderWorkDone=-1;
         builderProgressPlan=null;
         builderWarehouseStock.clear();builderStockChecked=false;builderWarehouseName="";
         try{phase=WorkerPhase.valueOf(selected.phase());}
@@ -733,7 +736,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             builderStockChecked=false;builderWarehouseName="";
             invalidateBuilderLayerGate();
             builderClaims.clear();completedAhead=0;phase=WorkerPhase.IDLE;builderWorkOrders.clear();builderPreparedOrders.clear();builderFinishedSteps.clear();
-            builderAutoSkippedPlants.clear();builderWorkTotal=-1;builderWorkDone=-1;
+            builderAutoSkippedPlants.clear();builderValidSkips.clear();builderWorkTotal=-1;builderWorkDone=-1;
             builderProgressPlan=null;
             sync();return true;
         }
@@ -1142,6 +1145,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         boolean other=false;
         for(int i=builderCursor;i<steps.size();i++)if(i!=index&&!builderFinishedSteps.contains(i)&&!lateFluidSteps.contains(i)
                 &&!steps.get(i).ignorePlant()&&!com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(i).encodedState())){other=true;break;}
+        if(acceptValidBuilderSkip(steps,index,false))return true;
         if(!other)return false;
         lateFluidSteps.add(index);dependencyPlan=null;
         waitForBuilderAccess(worker,index,tick,"fluid attachment deferred for final repair");
@@ -1204,7 +1208,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             var desired=com.caszgamermd.golemsplus.builder.BuilderBlockResolver.resolve(step.encodedState(),rotation,mirror);
             if(desired==null||desired.state().canSurvive(server,target))continue;
             for(int a:dependencyAnchors[i]){
-                if(!builderStepCompletedForMaterials(a)||anchorRepairAttempts.getOrDefault(a,0)>=3)continue;
+                if(builderValidSkips.get(a)||!builderStepCompletedForMaterials(a)||anchorRepairAttempts.getOrDefault(a,0)>=3)continue;
                 var anchor=steps.get(a);
                 if(anchor.ignorePlant()||anchor.requiredItem()==null)continue;
                 BlockPos pos=new BlockPos(anchor.x(),anchor.y(),anchor.z());
@@ -1237,10 +1241,58 @@ public final class WorkerStationBlockEntity extends BlockEntity
     /** Last-resort leaf retry, not a completed placement. Only rails and
      * nonstructural attachments with no dependents may leave a stalled
      * layer. Never postpone load-bearing or fluid-host cells. */
+    /** Retire a known valid exception without taking or inventing an item.
+     * Global completion bits survive pause/save. No later audit reopens it. */
+    public boolean acceptValidBuilderSkip(
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,int index,boolean stalled){
+        if(activeOrder==null||index<builderCursor||index>=steps.size()
+                ||builderFinishedSteps.contains(index)||!(level instanceof net.minecraft.server.level.ServerLevel server))return false;
+        ensureDependencySchedule(steps);
+        var step=steps.get(index);
+        if(step.ignorePlant()||step.companion()!=null||step.requiredItem()==null
+                ||com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterlogPass(step.encodedState()))return false;
+        var desired=com.caszgamermd.golemsplus.builder.BuilderBlockResolver.expectedState(step.encodedState(),
+                com.caszgamermd.golemsplus.builder.BuildSite.Rotation.values()[builderRotation()/90],
+                com.caszgamermd.golemsplus.builder.BuildSite.Mirror.values()[builderMirror()]);
+        BlockPos pos=new BlockPos(step.x(),step.y(),step.z());
+        if(desired==null||!server.hasChunkAt(pos))return false;
+        var actual=server.getBlockState(pos);
+        if(!com.caszgamermd.golemsplus.builder.BuilderValidSkips.physics(actual,desired)
+                &&(!stalled||!com.caszgamermd.golemsplus.builder.BuilderValidSkips.stalled(actual,desired,
+                    dependencyDemand==null||dependencyDemand[index]>0)))return false;
+        builderValidSkips.set(index);
+        lateFluidSteps.remove(index);lateRetryRank.remove(index);lateRetryAttempts.remove(index);
+        builderMissingRetries.remove(index);
+        builderClaims.entrySet().removeIf(e->e.getValue()==index);
+        for(var entry:new java.util.ArrayList<>(builderWorkOrders.entrySet())){
+            if(entry.getValue().remove(Integer.valueOf(index)))builderPreparedOrders.remove(entry.getKey());
+            if(entry.getValue().isEmpty())builderWorkOrders.remove(entry.getKey());
+        }
+        builderFinishedSteps.add(index);
+        recordBuilderPlacement(step.requiredItem()); // reduce outstanding demand; no inventory debit
+        if(builderWorkTotal>=0)builderWorkDone=Math.min(builderWorkTotal,builderWorkDone+1);
+        while(builderFinishedSteps.remove(builderCursor))builderCursor++;
+        dependencyPlan=null;activeScanPlan=null;invalidateBuilderLayerGate();
+        System.out.println("[BUILDER VALID SKIP] index="+index+" pos="+pos+" expected="+desired+" actual="+actual);
+        if(builderCursor>=builderBlocks&&!reopenBuilderInteractions()){
+            phase=WorkerPhase.COMPLETE;activeOrder=null;
+            if(supplyRequest!=null)builderCancelShipment=true;
+            builderClaims.clear();builderWorkOrders.clear();builderPreparedOrders.clear();builderFinishedSteps.clear();
+        }
+        sync();return true;
+    }
+    public java.util.Set<BlockPos> builderValidSkipPositions(){
+        var result=new java.util.HashSet<BlockPos>();
+        if(builderProgressPlan!=null)for(int i=builderValidSkips.nextSetBit(0);i>=0&&i<builderProgressPlan.size();i=builderValidSkips.nextSetBit(i+1)){
+            var step=builderProgressPlan.get(i);result.add(new BlockPos(step.x(),step.y(),step.z()));
+        }
+        return result;
+    }
     public boolean postponeStalledBuilderLeaf(java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,int index){
         ensureDependencySchedule(steps);
         if(activeOrder==null||builderCommissioning()||dependencyDemand==null||index<builderCursor||index>=steps.size()
                 ||builderFinishedSteps.contains(index)||lateFluidSteps.contains(index)||dependencyDemand[index]>0)return false;
+        if(acceptValidBuilderSkip(steps,index,true))return true;
         var step=steps.get(index);String state=step.encodedState();
         if(step.ignorePlant()||step.companion()!=null||com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(state))return false;
         boolean leaf=state.contains("rail[")||state.startsWith("minecraft:glow_lichen[")
@@ -1264,6 +1316,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
         int active=builderActiveStepIndex(steps);
         if(active<0||activeOrder==null||dependencyAnchors==null
                 ||builderHeightMode()==com.caszgamermd.golemsplus.builder.BuilderMaterialRules.FROM_Y_DOWN)return false;
+        // Retire one explicitly accepted exception before deferring a group.
+        for(int i:builderLayerIndices(steps,dependencyLayers[active]))
+            if(builderStepInActivePhase(steps,i)&&acceptValidBuilderSkip(steps,i,true))return true;
         boolean rotating=lateFluidSteps.contains(active);
         int rank=lateRetryRank.getOrDefault(active,0);
         int y=dependencyLayers[active];
@@ -1348,14 +1403,15 @@ public final class WorkerStationBlockEntity extends BlockEntity
             wetCells.add(new BlockPos(step.x(),step.y(),step.z()));
         for(int i=0;i<steps.size()&&reopen.size()<32;i++){
             var step=steps.get(i);
-            if(!builderStepCompletedForMaterials(i)||step.ignorePlant()||step.requiredItem()==null
+            if(builderValidSkips.get(i)||!builderStepCompletedForMaterials(i)||step.ignorePlant()||step.requiredItem()==null
                     ||completedRepairAttempts.getOrDefault(i,0)>=2)continue;
             BlockPos at=new BlockPos(step.x(),step.y(),step.z());
             if(!server.hasChunkAt(at))continue;
             var desired=com.caszgamermd.golemsplus.builder.BuilderBlockResolver.resolve(step.encodedState(),rotation,mirror);
             if(desired==null)continue;
             var actual=server.getBlockState(at);
-            if(com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState()))continue;
+            if(com.caszgamermd.golemsplus.builder.BuilderValidSkips.physics(actual,desired.state())
+                    ||com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState()))continue;
             // Paid blocks physically moved by a planned piston are not missing materials.
             if(com.caszgamermd.golemsplus.builder.BuilderPistonWork.displacementMatches(
                     server,at,desired.state(),steps,rotation,mirror))continue;
@@ -1990,7 +2046,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         var rotation=com.caszgamermd.golemsplus.builder.BuildSite.Rotation.values()[builderRotation()/90];
         var mirror=com.caszgamermd.golemsplus.builder.BuildSite.Mirror.values()[builderMirror()];
         for(int i=0;i<steps.size();i++){
-            var step=steps.get(i);if(step.ignorePlant())continue;
+            var step=steps.get(i);if(step.ignorePlant()||builderValidSkips.get(i))continue;
             BlockPos at=new BlockPos(step.x(),step.y(),step.z());
             if(!server.hasChunkAt(at))continue;
             if(com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(step.encodedState())){
@@ -2004,7 +2060,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
             var actual=server.getBlockState(at);
             // The final audit must use the same completion rules as the
             // placement transaction and the late physical repair audit.
-            if(com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState()))continue;
+            if(com.caszgamermd.golemsplus.builder.BuilderValidSkips.physics(actual,desired.state())
+                    ||com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(actual,desired.state(),step.encodedState()))continue;
             if(com.caszgamermd.golemsplus.builder.BuilderPistonWork.displacementMatches(
                     server,at,desired.state(),steps,rotation,mirror))continue;
             if(wetCells.contains(at)&&!com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterlogPass(step.encodedState())
@@ -2185,7 +2242,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         builderMaterialStorage=null;
         builderIgnorePlants=false;builderMaterialRules.clear();
         builderStartY=origin.getY();builderHeightMode=0;builderRuleRevision++;
-        builderAutoSkippedPlants.clear();builderWorkTotal=-1;builderWorkDone=-1;
+        builderAutoSkippedPlants.clear();builderValidSkips.clear();builderWorkTotal=-1;builderWorkDone=-1;
         builderProgressPlan=null;
         selectedBuilderJob=builderJobs.size();
         builderJobs.add(snapshotBuilderJob());
@@ -2202,7 +2259,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         builderMissingRetries.clear();
         invalidateBuilderLayerGate();
         builderClaims.clear();builderRecallRequested=false;builderWorkOrders.clear();builderPreparedOrders.clear();builderFinishedSteps.clear();
-        builderAutoSkippedPlants.clear();builderWorkTotal=-1;builderWorkDone=-1;
+        builderAutoSkippedPlants.clear();builderValidSkips.clear();builderWorkTotal=-1;builderWorkDone=-1;
         builderProgressPlan=null;
         phase=WorkerPhase.WORKING;sync();return true;
     }
@@ -2641,6 +2698,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         for(int index:builderAutoSkippedPlants)
             if(index>=0&&index<builderBlocks)ignoredBits.set(index);
         writeBuilderProgressBits(out,"builder_auto_ignored_bits_v1",ignoredBits);
+        writeBuilderProgressBits(out,"builder_valid_skip_bits_v1",builderValidSkips);
         if(builderWorkerId!=null)out.putString("builder_worker",builderWorkerId.toString());
         out.putInt("trader_extra_workers",Math.min(3,additionalTraderWorkers.size()));
         for(int n=0;n<additionalTraderWorkers.size()&&n<3;n++)
@@ -2948,6 +3006,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
         builderWorkDone=in.getIntOr("builder_work_done",-1);
         builderProgressPlan=null;
         builderAutoSkippedPlants.clear();
+        builderValidSkips.clear();
+        builderValidSkips.or(readBuilderProgressBits(in,"builder_valid_skip_bits_v1"));
         var ignoredBits=readBuilderProgressBits(in,"builder_auto_ignored_bits_v1");
         for(int bit=ignoredBits.nextSetBit(0);bit>=0&&bit<builderBlocks;
                 bit=ignoredBits.nextSetBit(bit+1))

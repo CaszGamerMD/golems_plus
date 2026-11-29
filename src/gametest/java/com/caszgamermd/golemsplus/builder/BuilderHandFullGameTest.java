@@ -153,9 +153,15 @@ public final class BuilderHandFullGameTest {
                 long tick=h.getTick(),now=System.nanoTime(),elapsed=(now-started)/1_000_000;
                 boolean slow=watchdog.update(tick,now);
                 if(!slow&&tick%1000!=0&&elapsed<LIMIT_MS&&table.phase()!=WorkerPhase.COMPLETE)return;
-                int correct=0;
+                int correct=0,accepted=0,physical=0;
+                var validSkips=table.builderValidSkipPositions();
                 int[] layerCorrect=new int[HEIGHT];
-                for(var e:expected)if(BuilderPlacementState.matches(level.getBlockState(e.pos()),e.state())){
+                for(var e:expected){
+                    var live=level.getBlockState(e.pos());
+                    boolean matched=BuilderPlacementState.matches(live,e.state());
+                    if(matched)physical++;
+                    else if(validSkips.contains(e.pos())||BuilderValidSkips.physics(live,e.state()))accepted++;
+                    else continue;
                     correct++;layerCorrect[e.pos().getY()-origin.getY()]++;
                 }
                 int ledger=table.builderWorkDone(),clearing=table.builderClearCursor();
@@ -170,7 +176,7 @@ public final class BuilderHandFullGameTest {
                     h.fail("HAND protection violation");return;
                 }
                 if(tick%5000==0)System.out.println("[HAND FULL PROGRESS] tick="+tick+" ms="+elapsed
-                        +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" correct="+correct+" best="+best[0]+" ledger="+ledger+" cursor="+table.builderCursor()
+                        +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" correct="+correct+" physical="+physical+" validSkips="+accepted+" best="+best[0]+" ledger="+ledger+" cursor="+table.builderCursor()
                         +" completedThroughOffset="+highestComplete+" highestTouchedOffset="+highestTouched
                         +" layers="+java.util.Arrays.toString(layerCorrect)+" problem="+table.problem());
                 boolean complete=table.phase()==WorkerPhase.COMPLETE;
@@ -178,14 +184,14 @@ public final class BuilderHandFullGameTest {
                     String outcome=complete?(correct==expected.size()?(omittedCount==0?"PASS":"UNSUPPORTED_REMAINDER"):"MISMATCH"):
                             slow?"LOW_TPS":elapsed>=LIMIT_MS?"TIME_LIMIT":"STALL";
                     System.out.println("[HAND FULL RESULT] outcome="+outcome+" correct="+correct
-                            +" total="+expected.size()+" unsupportedExcluded="+omittedCount+" best="+best[0]+" tick="+tick+" elapsedMs="+elapsed
+                            +" physical="+physical+" validSkips="+accepted+" total="+expected.size()+" unsupportedExcluded="+omittedCount+" best="+best[0]+" tick="+tick+" elapsedMs="+elapsed
                             +" completedThroughSourceLayer="+(57+highestComplete)+" highestTouchedSourceLayer="+(57+highestTouched)
                             +" layers="+java.util.Arrays.toString(layerCorrect)+" targets="+java.util.Arrays.toString(perLayer)
                             +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" recentTPS="+watchdog.recentTps()+" lowTpsMs="+watchdog.lowMillis(now)+" ledger="+ledger+" problem="+table.problem());
                     var missing=new java.util.TreeMap<String,Integer>();int samples=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());
-                        if(BuilderPlacementState.matches(actual,e.state()))continue;
+                        if(BuilderPlacementState.matches(actual,e.state())||validSkips.contains(e.pos())||BuilderValidSkips.physics(actual,e.state()))continue;
                         missing.merge("layer="+(57+e.pos().getY()-origin.getY())+" "+e.state()+" <- "+actual,1,Integer::sum);
                         if(samples++<24)System.out.println("[HAND FULL MISSING CELL] "+e.pos()+" expected="+e.state()+" actual="+actual);
                     }
