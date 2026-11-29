@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 public final class BuilderMaterialRules {
     public static final String IGNORE="!";
     public static final int ALL=0,FROM_Y_UP=1,FROM_Y_DOWN=2;
-    public static final int WINDOW_LAYERS=8;
+    public static final int WINDOW_LAYERS=BuilderLayerWindow.LAYERS;
     private BuilderMaterialRules(){}
 
     public static boolean includesY(int worldY,int startY,int mode){

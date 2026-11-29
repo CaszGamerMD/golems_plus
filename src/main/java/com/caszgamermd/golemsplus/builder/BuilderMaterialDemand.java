@@ -22,7 +22,7 @@ public final class BuilderMaterialDemand {
             if(BuilderBlockResolver.reusableSupply(id))result.put(id,1L);
         return result;
     }
-    /** The next eight Y layers only, in the actual plan's step order.
+    /** The next five Y layers only, in the actual plan's step order.
      * The plan is ascending normally and descending for FROM_Y_DOWN jobs.
      * Finished out-of-order cells and ignored replacements create no demand.
      */

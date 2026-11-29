@@ -50,7 +50,7 @@ public final class BuilderBuildService {
      */
     private record ScheduledZones(UUID job,Cache cache,List<UUID> roster,
             BuilderZoneWorkPlan tasks,Map<Integer,List<Integer>> layerSteps,
-            Map<Integer,List<UUID>> layerStaff){}
+            Map<Integer,List<UUID>> layerStaff,BuilderLayerWindow window){}
     private static final Map<WorkerStationBlockEntity,ScheduledZones>
             schedules=new WeakHashMap<>();
     /** The immutable job plan only needs its virtual skips reconciled once.
@@ -327,7 +327,7 @@ public final class BuilderBuildService {
                 ||BuilderScaffolding.isControllingMovement(worker)
                 ||BuilderScaffoldPlanA.hasPlan(worker))return -1;
         var eligible=new java.util.ArrayList<Integer>();
-        for(int idx=0;idx<steps.size();idx++){
+        for(int idx:table.builderLayerIndices(steps,table.builderActiveLayer(steps))){
             var step=steps.get(idx);
             if(!table.builderStepInActivePhase(steps,idx)
                     ||!table.builderStepReadyForClaim(idx)
@@ -436,7 +436,7 @@ public final class BuilderBuildService {
     private static List<Integer> roofRescueZone(WorkerStationBlockEntity table,
             UUID worker,List<BuilderConstructionPlan.Step> steps,int layer){
         var extra=new java.util.ArrayList<Integer>();
-        for(int idx=0;idx<steps.size();idx++){
+        for(int idx:table.builderLayerIndices(steps,table.builderActiveLayer(steps))){
             var step=steps.get(idx);
             if(table.builderStepInActivePhase(steps,idx)&&table.builderStepReadyForClaim(idx)
                     &&!table.builderStepClaimedByOther(worker,idx))
@@ -748,7 +748,7 @@ public final class BuilderBuildService {
         if(!pending)return false;
         // Check the whole crew's current layer, not only this worker's
         // zone, so a waiting worker cannot occupy a teammate's target.
-        for(int idx=0;idx<steps.size();idx++){
+        for(int idx:table.builderLayerIndices(steps,table.builderActiveLayer(steps))){
             var step=steps.get(idx);
             if(table.builderSchedulingLayer(steps,idx)!=layer||step.ignorePlant()
                     ||table.builderZoneDone(List.of(idx)))continue;
@@ -1069,7 +1069,7 @@ public final class BuilderBuildService {
                         BuilderMaterialRules.WINDOW_LAYERS);
                 if(BuilderMaterialDemand.outstandingRemaining(window,
                         BuilderSupplyInventory.available(table),Map.of()).isEmpty())
-                    return "Next eight Builder layers are staged or require no new stock";
+                    return "Next five Builder layers are staged or require no new stock";
                 return table.problem().isBlank()?"Warehouse not ready":table.problem();
             }
             if(table.supplyPtp().equals(BlockPos.ZERO))
@@ -1480,7 +1480,9 @@ public final class BuilderBuildService {
             // immutable ordered execution plan. The Planner does NOT
             // arbitrate between Builders on each move or block placement.
             var assigned=zoneSchedule(table,plan);
-            var zone=assigned.tasks().steps(worker.getUUID());
+            int layer=table.builderActiveLayer(plan.steps());
+            assigned.window().advance(layer);
+            var zone=assigned.window().activeZone(worker.getUUID());
             // Completion is per Builder's ORIGINAL X/Z zone, across all
             // heights. A worker that was already sent home must FINISH
             // the physical trip before the rescue watchdog can recruit
@@ -1489,7 +1491,6 @@ public final class BuilderBuildService {
             var materialOffers=BuilderMaterialNetwork.offered(level,table,worker,plan.steps());
             WorkerAction returnAction=workerActions.computeIfAbsent(
                     worker,k->new WorkerAction());
-            int layer=table.builderActiveLayer(plan.steps());
             List<UUID> layerStaff=BuilderCrewRecovery.staff(table,layer,
                     assigned.layerStaff().getOrDefault(layer,assigned.roster()));
             // Small Y slices need only one Builder per ten real blocks.
@@ -3011,7 +3012,8 @@ public final class BuilderBuildService {
                         +" | "+table.problem();
             }
             ScheduledZones schedule=zoneSchedule(table,plan);
-            var zone=schedule.tasks().steps(worker.getUUID());
+            schedule.window().advance(table.builderActiveLayer(plan.steps()));
+            var zone=schedule.window().activeZone(worker.getUUID());
             int index=table.claimedStep(worker.getUUID());
             var action=workerActions.get(worker);
             String stage=action==null?"AWAITING TASK":action.phase.name();
@@ -3215,7 +3217,9 @@ public final class BuilderBuildService {
         }
         table.beginBuilderZonePlan();
         ScheduledZones result=new ScheduledZones(table.activeOrder(),cache,
-                List.copyOf(roster),tasks,Map.copyOf(layers),Map.copyOf(staff));
+                List.copyOf(roster),tasks,Map.copyOf(layers),Map.copyOf(staff),
+                new BuilderLayerWindow(cache.steps(),Map.copyOf(layers),cache.zones(),roster,
+                        table.builderHeightMode()==BuilderMaterialRules.FROM_Y_DOWN));
         schedules.put(table,result);
         return result;
     }

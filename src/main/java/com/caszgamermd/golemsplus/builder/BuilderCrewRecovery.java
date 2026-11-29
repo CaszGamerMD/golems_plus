@@ -80,7 +80,7 @@ final class BuilderCrewRecovery {
     }
     static int remaining(WorkerStationBlockEntity table,List<BuilderConstructionPlan.Step> steps,int layer){
         int count=0;
-        for(int i=0;i<steps.size();i++){
+        for(int i:table.builderLayerIndices(steps,layer)){
             var step=steps.get(i);
             if(table.builderSchedulingLayer(steps,i)==layer&&!step.ignorePlant()
                     &&!BuilderDeferredState.verification(step.encodedState())
@@ -156,7 +156,7 @@ final class BuilderCrewRecovery {
                     var rotation=BuildSite.Rotation.values()[table.builderRotation()/90];
                     var mirror=BuildSite.Mirror.values()[table.builderMirror()];
                     var unresolved=new ArrayList<Integer>();
-                    for(int i=table.builderCursor();i<steps.size();i++){
+                    for(int i:table.builderLayerIndices(steps,layer)){
                         var step=steps.get(i);
                         if(!BuilderDeferredState.verification(step.encodedState())
                                 ||!table.builderStepReadyForClaim(i)||table.builderStepClaimedByOther(worker.getUUID(),i))continue;
@@ -227,7 +227,7 @@ final class BuilderCrewRecovery {
                 if(table.postponeStalledBuilderLeaf(steps,active)){
                     s.lastProgress=now;return true;
                 }
-                for(int candidate=0;candidate<steps.size();candidate++)if(table.builderStepInActivePhase(steps,candidate)
+                for(int candidate:table.builderLayerIndices(steps,layer))if(table.builderStepInActivePhase(steps,candidate)
                         &&table.postponeStalledBuilderLeaf(steps,candidate)){
                     s.lastProgress=now;return true;
                 }

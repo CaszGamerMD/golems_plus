@@ -1098,6 +1098,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
     // anchors, at any height. Existing saves retain every claim index.
     private java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> dependencyPlan;
     private int[] dependencyLayers,dependencyOrder,dependencyDemand;
+    private java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> indexedLayerPlan;
+    private int[] indexedDependencyLayers;
+    private java.util.Map<Integer,java.util.List<Integer>> indexedLayers=java.util.Map.of();
     private int[][] dependencyAnchors;
     // A diagnostics view and the worker's immutable job plan can be
     // separate List instances. Never rebuild the graph just to inspect
@@ -1192,9 +1195,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
         var rotation=com.caszgamermd.golemsplus.builder.BuildSite.Rotation.values()[builderRotation()/90];
         var mirror=com.caszgamermd.golemsplus.builder.BuildSite.Mirror.values()[builderMirror()];
         var reopen=new java.util.HashSet<Integer>();
-        for(int i=builderCursor;i<steps.size();i++){
+        for(int i:builderLayerIndices(steps,y)){
             var step=steps.get(i);
-            if(builderFinishedSteps.contains(i)||step.ignorePlant()||builderSchedulingLayer(steps,i)!=y
+            if(i<builderCursor||builderFinishedSteps.contains(i)||step.ignorePlant()||builderSchedulingLayer(steps,i)!=y
                     ||dependencyAnchors[i].length==0)continue;
             BlockPos target=new BlockPos(step.x(),step.y(),step.z());
             if(!server.hasChunkAt(target))continue;
@@ -1265,8 +1268,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
         int rank=lateRetryRank.getOrDefault(active,0);
         int y=dependencyLayers[active];
         var pending=new java.util.HashSet<Integer>();
-        for(int i=builderCursor;i<steps.size();i++){
-            if(builderFinishedSteps.contains(i)||steps.get(i).ignorePlant()||lateFluidSteps.contains(i)!=rotating
+        for(int i:builderLayerIndices(steps,y)){
+            if(i<builderCursor||builderFinishedSteps.contains(i)||steps.get(i).ignorePlant()||lateFluidSteps.contains(i)!=rotating
                     ||dependencyLayers[i]!=y
                     ||rotating&&lateRetryRank.getOrDefault(i,0)!=rank
                     ||!com.caszgamermd.golemsplus.builder.BuilderWaterPass.samePhase(steps.get(i).encodedState(),steps.get(active).encodedState()))continue;
@@ -1422,6 +1425,25 @@ public final class WorkerStationBlockEntity extends BlockEntity
         ensureDependencySchedule(steps);
         return dependencyDemand==null?0:dependencyDemand[index];
     }
+    /** Index once per immutable plan and dependency geometry. Global
+     * IDs remain stable across pause, recall, save and late repairs. */
+    public java.util.List<Integer> builderLayerIndices(
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,int y){
+        ensureDependencySchedule(steps);
+        if(indexedLayerPlan!=steps||indexedDependencyLayers!=dependencyLayers){
+            var map=new java.util.HashMap<Integer,java.util.List<Integer>>();
+            for(int i=0;i<steps.size();i++){
+                var step=steps.get(i);
+                if(step.ignorePlant())continue;
+                int layer=dependencyLayers==null?step.y():dependencyLayers[i];
+                map.computeIfAbsent(layer,k->new java.util.ArrayList<>()).add(i);
+            }
+            map.replaceAll((k,v)->java.util.List.copyOf(v));
+            indexedLayers=java.util.Map.copyOf(map);indexedLayerPlan=steps;
+            indexedDependencyLayers=dependencyLayers;
+        }
+        return indexedLayers.getOrDefault(y,java.util.List.of());
+    }
     public int builderSchedulingLayer(java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,int index){
         ensureDependencySchedule(steps);
         return dependencyLayers==null?steps.get(index).y():dependencyLayers[index];
@@ -1483,7 +1505,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> waterNeighborhoodPlan;
     private com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood waterNeighborhood;
     private void invalidateBuilderLayerGate(){
-        waterNeighborhoodPlan=null;
+        // The water dependency geometry is immutable and keyed by plan
+        // identity; progress/rewind changes only the frontier, not the graph.
         cachedBuilderFrontier=BUILDER_FRONTIER_UNKNOWN;
     }
     private com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood waterNeighborhood(

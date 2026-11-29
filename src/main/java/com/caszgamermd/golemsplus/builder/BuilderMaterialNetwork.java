@@ -117,7 +117,7 @@ final class BuilderMaterialNetwork {
         s.nextCheck=now+40;
         int layer=table.builderActiveLayer(steps);
         var needs=new HashSet<Item>();
-        for(int i=0;i<steps.size();i++){
+        for(int i:table.builderLayerIndices(steps,layer)){
             var step=steps.get(i);
             if(step.y()!=layer||!table.builderStepInActivePhase(steps,i)
                     ||step.ignorePlant()||table.builderStepCompletedForMaterials(i)
