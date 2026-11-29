@@ -89,7 +89,7 @@ public final class BuilderBlockResolver {
         // Empty vanilla containers are paid blocks; never import inventory NBT.
         boolean vanillaContainer=id.equals("minecraft:chest")||id.equals("minecraft:trapped_chest")
                 ||id.equals("minecraft:hopper")||id.equals("minecraft:dispenser")
-                ||id.equals("minecraft:dropper");
+                ||id.equals("minecraft:dropper")||id.equals("minecraft:barrel");
         // Paid vanilla heads retain rotation/powered state. Custom profile
         // NBT is not imported; only the ordinary inventory-backed head.
         boolean vanillaHead=id.equals("minecraft:zombie_head")||id.equals("minecraft:player_head")

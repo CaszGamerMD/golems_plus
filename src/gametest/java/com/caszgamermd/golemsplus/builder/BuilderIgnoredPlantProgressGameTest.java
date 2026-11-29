@@ -63,6 +63,33 @@ public final class BuilderIgnoredPlantProgressGameTest {
         h.succeed();
     }
     @GameTest(maxTicks=100,skyAccess=true)
+    public void naturalTargetsAreSkippedEvenWithCropFilterOff(GameTestHelper h){
+        try{
+            var cells=new java.util.ArrayList<LitematicFileReader.Block>();
+            var site=BuilderPlacementSnapshot.worldSpaceSite();
+            String[] skip={"minecraft:small_amethyst_bud[facing=up,waterlogged=false]",
+                "minecraft:medium_amethyst_bud[facing=down,waterlogged=true]",
+                "minecraft:large_amethyst_bud","minecraft:amethyst_cluster",
+                "minecraft:budding_amethyst","minecraft:pointed_dripstone","minecraft:bedrock",
+                "minecraft:barrier","minecraft:spawner","minecraft:end_portal_frame","missing_test_mod:ore_growth"};
+            String[] keep={"minecraft:amethyst_block","minecraft:dripstone_block","minecraft:stone",
+                "minecraft:barrel[facing=east,open=false]","minecraft:polished_blackstone_button[face=wall,facing=west,powered=false]"};
+            int x=0;
+            for(String raw:skip)cells.add(new LitematicFileReader.Block(x++,64,0,raw));
+            for(String raw:keep)cells.add(new LitematicFileReader.Block(x++,64,0,raw));
+            var schematic=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("Natural targets",cells,List.of()));
+            var plan=BuilderConstructionPlan.create(schematic,site,false);
+            if(!plan.unsupported().isEmpty()||plan.steps().size()!=cells.size()
+                    ||plan.steps().stream().filter(BuilderConstructionPlan.Step::ignorePlant).count()!=skip.length
+                    ||plan.required().values().stream().mapToLong(Long::longValue).sum()!=keep.length
+                    ||BuilderSiteClearance.targets(schematic,site).stream().filter(t->t.state().equals("golems_plus:skip")).count()!=skip.length){
+                h.fail("Natural target planning/clearance mismatch: "+plan);return;
+            }
+            System.out.println("[NATURAL TARGETS PASS] skipped="+skip.length+" required="+keep.length);
+            h.succeed();
+        }catch(Exception e){h.fail("Natural target planning failed: "+e);}
+    }
+    @GameTest(maxTicks=100,skyAccess=true)
     public void ignoredCropsDoNotCountOrBlockCompletion(GameTestHelper h){
         var f=setup(h,4);
         if(f==null)return;

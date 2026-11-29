@@ -43,7 +43,7 @@ public final class BuilderSiteClearance {
         for(var block:schematic.blocks()){
             var pos=site.locate(new BuilderMaterialPlan.Placement(
                     block.x(),block.y(),block.z(),block.state(),null));
-            String state=BuilderFarmSoil.fieldCrop(block.state())&&farmland.contains(
+            String state=BuilderNaturalTargets.skip(block.state())||BuilderFarmSoil.fieldCrop(block.state())&&farmland.contains(
                             new BuilderMultiblock.Cell(block.x(),block.y()-1,block.z()))?
                             "golems_plus:skip":block.state();
             positions.put(new BlockPos(pos.x(),pos.y(),pos.z()),state);
@@ -70,7 +70,7 @@ public final class BuilderSiteClearance {
             Target step=plan.get(index);
             if(step.state().equals("golems_plus:skip")
                     ||BuilderMultiblock.blockId(BuilderPistonWork.original(step.state())).equals("minecraft:piston_head")
-                    ||BuilderMultiblock.blockId(step.state()).equals("minecraft:spawner")){
+                    ||BuilderNaturalTargets.skip(step.state())){
                 table.completeBuilderClear(worker.getUUID(),index,false);
                 continue;
             }

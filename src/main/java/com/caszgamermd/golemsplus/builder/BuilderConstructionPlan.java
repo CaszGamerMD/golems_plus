@@ -85,7 +85,7 @@ public final class BuilderConstructionPlan {
             // Keep the saved index, but never require a generated head.
             boolean deferredCrop=BuilderFarmSoil.fieldCrop(b.state())
                     &&BuilderFarmSoil.farmland(byCell.get(new BuilderMultiblock.Cell(b.x(),b.y()-1,b.z())));
-            boolean ignored=pistonHead||deferredCrop||BuilderMultiblock.blockId(b.state()).equals("minecraft:spawner")
+            boolean ignored=pistonHead||deferredCrop||BuilderNaturalTargets.skip(b.state())
                     ||ignorePlants&&BuilderVegetation.ignoreSchematicState(b.state());
             boolean waterlogged=!ignored&&BuilderWaterPass.isWaterlogged(b.state());
             // Preserve farmland intent in the indexed step; the resolver supplies dirt.

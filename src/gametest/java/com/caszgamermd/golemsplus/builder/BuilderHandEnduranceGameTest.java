@@ -80,22 +80,12 @@ public final class BuilderHandEnduranceGameTest {
             for(int i=W*D;i<upper.length;i++)upper[i]^=upper[i-W*D];
             loadLayer(cells,origin,palette,upper,1);
             if(cells.size()!=36720)throw new IllegalStateException("Wrong occupied count "+cells.size());
-            // Explicitly account for unsupported types in this vanilla-only VE.
-            // Preserve all supported source geometry. Exclusions are printed
-            // and never counted as built, including any unmatched paired item.
+            // Use production planning rules for every naturally skipped cell.
+            // Do not silently remove obtainable unsupported blocks.
             var omitted=new java.util.TreeMap<String,Integer>();
             var sourceCells=new ArrayList<>(cells);
             var plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
                     BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of())),site,true);
-            for(int pass=0;!plan.unsupported().isEmpty()&&pass<4;pass++){
-                var unsupported=plan.unsupported();
-                int before=cells.size();
-                cells.removeIf(b->{if(!unsupported.contains(b.state()))return false;
-                    omitted.merge(b.state(),1,Integer::sum);return true;});
-                if(cells.size()==before)break;
-                plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
-                        BuilderPlacementSnapshot.encode("HAND endurance",cells,List.of())),site,true);
-            }
             if(!plan.unsupported().isEmpty())throw new IllegalStateException("Unresolved unsupported states "+plan.unsupported());
             var expected=new ArrayList<Expected>();
             var perLayer=new int[HEIGHT];
