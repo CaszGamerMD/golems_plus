@@ -1,0 +1,50 @@
+name: Full HAND endurance - entire original tower
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'test-fixtures/hand.litematic'
+permissions:
+  contents: read
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 270
+    env:
+      HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
+      GOLEMS_BUILDER_SCAFFOLDING: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original source
+        run: |
+          test -f "$HAND_SCHEMATIC" || { echo "::error::Original HAND file missing; place at test-fixtures/hand.litematic or run locally with HAND_SCHEMATIC"; exit 1; }
+          echo "97638393d33ae4ba8c80ed3b59d2f9be2eabc8e79050ec01ad65771cabb54487  $HAND_SCHEMATIC" | sha256sum -c -
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Isolate full physical construction test
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandFullGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+      - name: Build until full completion, stall or four-hour limit
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-full.log"
+          grep -F '[HAND FULL RESULT] outcome=PASS' "$RUNNER_TEMP/hand-full.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-full-log
+          path: ${{ runner.temp }}/hand-full.log
