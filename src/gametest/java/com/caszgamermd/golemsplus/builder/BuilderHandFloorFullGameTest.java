@@ -195,7 +195,9 @@ public final class BuilderHandFloorFullGameTest {
                     }else parkedAt[0]=-1;
                 }
                 if(tick%400==0)System.out.println("[HAND FLOOR PROGRESS] tick="+tick+" ms="+elapsed+" correct="+correct
-                        +" best="+best[0]+" stage="+stage[0]+" cursor="+table.builderCursor()+" clearing="+table.builderClearCursor()+" problem="+table.problem());
+                        +" best="+best[0]+" stage="+stage[0]+" cursor="+table.builderCursor()+" clearing="+table.builderClearCursor()+" problem="+table.problem()
+                        +(stage[0]==1?" recallBlocker="+BuilderBuildService.pausedCrewBlocker(level,table)
+                                +" shipment="+(table.supplyRequest()!=null)+" cancel="+table.builderCancelShipment():""));
                 if(table.phase()==WorkerPhase.COMPLETE){
                     System.out.println("[HAND FLOOR RESULT] outcome="+(correct==expected.size()&&stage[0]==2?"PASS":"MISMATCH")
                             +" correct="+correct+" expected="+expected.size()+" elapsedMs="+elapsed+" stage="+stage[0]);

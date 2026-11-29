@@ -847,19 +847,26 @@ public final class BuilderBuildService {
     }
     /** Recomputed from live entities, not an in-memory or saved acknowledgement. */
     public static boolean pausedCrewParked(ServerLevel level,WorkerStationBlockEntity table){
+        return pausedCrewBlocker(level,table).isEmpty();
+    }
+    /** Exact reason for a closed resume gate; never bypass a physical check. */
+    public static String pausedCrewBlocker(ServerLevel level,WorkerStationBlockEntity table){
         BlockPos depot=table.builderUnloadingStorage();
         if(depot==null)depot=table.getBlockPos();
         for(UUID id:table.builderWorkerIds()){
-            if(!(level.getEntity(id) instanceof BuilderGolem worker)
-                    ||!table.getBlockPos().equals(worker.home())
-                    ||table.owner()==null||!table.owner().equals(worker.owner())
-                    ||!atOnSite(level,worker,depot)
-                    ||!stablePausedPose(level,worker)
-                    ||BuilderGrappleAccess.active(worker)||BuilderScaffolding.isControllingMovement(worker)
-                    ||BuilderScaffoldPlanA.hasPlan(worker)||BuilderFlight.moving(worker)
-                    ||worker.hasSupplyBox()||!worker.isEmpty()||worker.hasRecoveredDrops())return false;
+            if(!(level.getEntity(id) instanceof BuilderGolem worker))return id+" missing";
+            if(!table.getBlockPos().equals(worker.home())
+                    ||table.owner()==null||!table.owner().equals(worker.owner()))return id+" wrong home/owner";
+            String prefix=id+" at "+worker.position()+" ";
+            if(!atOnSite(level,worker,depot))return prefix+"outside storage reach or moving";
+            if(!stablePausedPose(level,worker))return prefix+"unstable hover/ground pose velocity="
+                    +worker.getDeltaMovement()+" noGravity="+worker.isNoGravity()
+                    +" clear="+BuilderFlight.clear(level,worker,worker.position());
+            if(BuilderGrappleAccess.active(worker)||BuilderScaffolding.isControllingMovement(worker)
+                    ||BuilderScaffoldPlanA.hasPlan(worker)||BuilderFlight.moving(worker))return prefix+"active travel controller";
+            if(worker.hasSupplyBox()||!worker.isEmpty()||worker.hasRecoveredDrops())return prefix+"cargo remains";
         }
-        return true;
+        return "";
     }
     // Flying construction hats are normally gravity-free. A stationary,
     // collision-free hover within the physical storage reach is parked;
@@ -2985,7 +2992,11 @@ public final class BuilderBuildService {
         if(!(level.getBlockEntity(home) instanceof WorkerStationBlockEntity table))
             return "Planner missing at "+home.toShortString();
         if(table.activeOrder()==null)return "No active construction job";
-        if(table.phase()==WorkerPhase.PAUSED)return "Build paused";
+        if(table.phase()==WorkerPhase.PAUSED){
+            String blocker=pausedCrewBlocker(level,table);
+            return "Build paused | "+(blocker.isEmpty()?"crew parked":blocker)
+                    +" shipment="+(table.supplyRequest()!=null)+" cancel="+table.builderCancelShipment();
+        }
         try{
             Cache plan=cache(table,worker);
             if(table.builderClearCursor()<plan.clearing().size()){

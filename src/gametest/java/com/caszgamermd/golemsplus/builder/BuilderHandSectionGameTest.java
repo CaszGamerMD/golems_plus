@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.server.level.TicketType;
 
@@ -188,7 +189,24 @@ public final class BuilderHandSectionGameTest {
             if(!table.registerBuilderWorker(worker.getUUID())||!table.startPlacedBuilder(owner)){
                 h.fail("Dirt fixture start refused");return;
             }
+            var priorSoil=new BlockState[floors.size()];
+            for(int i=0;i<floors.size();i++){
+                priorSoil[i]=level.getBlockState(floors.get(i));
+                System.out.println("[HAND FARM INITIAL] pos="+floors.get(i)+" state="+priorSoil[i]);
+            }
+            if(!priorSoil[0].is(Blocks.GRASS_BLOCK)||!priorSoil[1].is(Blocks.FARMLAND)){
+                h.fail("Preexisting farm soil fixture was lost before worker ticks");return;
+            }
             h.onEachTick(()->{
+                for(int i=0;i<floors.size();i++){
+                    var now=level.getBlockState(floors.get(i));
+                    if(!now.equals(priorSoil[i])){
+                        System.out.println("[HAND FARM TRANSITION] tick="+h.getTick()+" pos="+floors.get(i)
+                                +" before="+priorSoil[i]+" after="+now+" cursor="+table.builderCursor()
+                                +" clearance="+table.builderClearCursor()+" cargo="+worker.carriedCount(Items.DIRT));
+                        priorSoil[i]=now;
+                    }
+                }
                 if(table.phase()==WorkerPhase.COMPLETE){
                     if(floors.stream().anyMatch(pos->!BuilderPlacementState.matches(
                             level.getBlockState(pos),Blocks.FARMLAND.defaultBlockState())

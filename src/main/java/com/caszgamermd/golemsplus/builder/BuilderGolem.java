@@ -93,6 +93,12 @@ public final class BuilderGolem extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE,128);
     }
     @Override protected void registerGoals(){}
+    /** Creative hats share a collision-free flight corridor and depot pose.
+     * Do not let vanilla entity pushing disturb their stationary hover.
+     * Legacy ground/propeller walkers retain ordinary entity collision. */
+    @Override public boolean isPushable(){
+        return !BuilderFlight.creative(this)&&super.isPushable();
+    }
     /** Inspect a stationary Builder without commands or debug logging.
      * This intentionally does not change its current path or assignment.
      */
