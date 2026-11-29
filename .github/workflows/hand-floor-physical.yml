@@ -1,0 +1,42 @@
+name: HAND original farmland floor - eight physical Builders
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFloorFullGameTest.java'
+      - '.github/workflows/hand-floor-physical.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  floor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Construct original HAND floor
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path=Path('src/gametest/resources/fabric.mod.json')
+          data=json.loads(path.read_text())
+          data['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandFloorFullGameTest']
+          path.write_text(json.dumps(data,indent=2)+'\n')
+          PY
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-floor.log"
+          grep -F '[HAND FLOOR RESULT] outcome=PASS' "$RUNNER_TEMP/hand-floor.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-floor-log
+          path: ${{ runner.temp }}/hand-floor.log
