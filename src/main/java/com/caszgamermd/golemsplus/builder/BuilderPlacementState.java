@@ -42,7 +42,7 @@ public final class BuilderPlacementState {
         return schematic.is(Blocks.WATER)&&!schematic.getFluidState().isSource();
     }
     /** Preserve the source farmland intent even when the placement resolver
-     * returns a dirt block. Ordinary dirt remains an exact material. */
+     * returns a dirt block. Ordinary dirt also permits natural grass growth. */
     public static boolean matches(BlockState actual,BlockState schematic,String encoded){
         if("minecraft:farmland".equals(BuilderMultiblock.blockId(encoded)))
             return farmSoil(actual);
@@ -53,6 +53,10 @@ public final class BuilderPlacementState {
     }
     public static boolean matches(BlockState actual,BlockState schematic){
         if(schematic.is(Blocks.FARMLAND))return farmSoil(actual);
+        // Dirt can grow grass while a large job is running or paused.
+        // This is directional: explicit grass still requires grass, and
+        // coarse dirt, rooted dirt, farmland and other soil remain distinct.
+        if(schematic.is(Blocks.DIRT)&&actual.is(Blocks.GRASS_BLOCK))return true;
         // A schematic flow cell has no required block: its presence, level
         // and absence must never invalidate the construction audit.
         if(optionalWaterFlow(schematic))return true;

@@ -110,9 +110,13 @@ public final class BuilderHandSectionGameTest {
                     ||!BuilderPlacementState.matches(tilled,dirt,raw)
                     ||!BuilderPlacementState.matches(dirt,tilled)
                     ||BuilderPlacementState.matches(stone,dirt,raw)
-                    ||BuilderPlacementState.matches(grass,dirt,"minecraft:dirt")
-                    ||BuilderPlacementState.matches(grass,dirt)){
-                h.fail("Farmland equivalence escaped its intended scope");return;
+                    ||!BuilderPlacementState.matches(grass,dirt,"minecraft:dirt")
+                    ||!BuilderPlacementState.matches(grass,dirt)
+                    ||BuilderPlacementState.matches(dirt,grass)
+                    ||BuilderPlacementState.matches(tilled,dirt)
+                    ||BuilderPlacementState.matches(Blocks.COARSE_DIRT.defaultBlockState(),dirt)
+                    ||BuilderPlacementState.matches(stone,dirt)){
+                h.fail("Soil equivalence failed directional dirt/grass or farmland checks");return;
             }
             System.out.println("[HAND FLOOR SCOPE PASS] bottomOffset="+HAND_FLOOR_OFFSET
                     +" worldY="+floor+" excluded="+below+" dirt="+soil+" deferredCrops="+plants
