@@ -2098,6 +2098,10 @@ public final class WorkerStationBlockEntity extends BlockEntity
     }
     public boolean completeBuilderStep(UUID worker,int index){
         if(builderClaims.getOrDefault(worker,-1)!=index)return false;
+        boolean progressWasExact=builderProgressPlan!=null&&builderWorkTotal>=0
+                &&builderProgressCursor==builderCursor
+                &&builderProgressFinished==builderFinishedSteps.size()
+                &&builderProgressIgnored==builderAutoSkippedPlants.size();
         builderClaims.remove(worker);
         builderMissingRetries.remove(index);
         var order=builderWorkOrders.get(worker);
@@ -2122,6 +2126,15 @@ public final class WorkerStationBlockEntity extends BlockEntity
             builderWorkOrders.clear();builderPreparedOrders.clear();
             invalidateBuilderLayerGate();
             builderFinishedSteps.clear();
+        }
+        // The incremental ledger is exact when the prior snapshot was exact
+        // and no commissioning/reopen invalidated it. Avoid a full-job scan
+        // just because one ordinary block was placed.
+        if(progressWasExact&&activeOrder!=null&&!builderCommissioning()
+                &&!completedRepairAttempts.containsKey(index)){
+            builderProgressCursor=builderCursor;
+            builderProgressFinished=builderFinishedSteps.size();
+            builderProgressIgnored=builderAutoSkippedPlants.size();
         }
         // Persist every completed position immediately, but publish the
         // huge job/staging inventory to the client at most once a second.

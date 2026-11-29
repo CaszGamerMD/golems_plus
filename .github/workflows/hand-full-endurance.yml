@@ -20,6 +20,7 @@ jobs:
     env:
       HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
       GOLEMS_BUILDER_SCAFFOLDING: 'false'
+      HAND_PROFILE_PATH: ${{ runner.temp }}/hand-server.jfr
     steps:
       - uses: actions/checkout@v4
       - name: Verify original source
@@ -51,8 +52,20 @@ jobs:
           set -o pipefail
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-full.log"
           grep -F '[HAND FULL RESULT] outcome=PASS' "$RUNNER_TEMP/hand-full.log"
+      - name: Summarize sampled CPU hotspots
+        if: always()
+        shell: bash
+        run: |
+          if test -s "$HAND_PROFILE_PATH"; then
+            jfr view hot-methods "$HAND_PROFILE_PATH" | tee "$RUNNER_TEMP/hand-hot-methods.txt"
+            jfr view hot-threads "$HAND_PROFILE_PATH" | tee "$RUNNER_TEMP/hand-hot-threads.txt"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: hand-full-log
-          path: ${{ runner.temp }}/hand-full.log
+          path: |
+            ${{ runner.temp }}/hand-full.log
+            ${{ runner.temp }}/hand-server.jfr
+            ${{ runner.temp }}/hand-hot-methods.txt
+            ${{ runner.temp }}/hand-hot-threads.txt

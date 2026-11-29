@@ -143,6 +143,7 @@ public final class BuilderHandFullGameTest {
             if(!table.startPlacedBuilder(id)){h.fail("Start refused");return;}
             // Request faster ticks in the isolated test server; actual TPS is measured below.
             level.getServer().tickRateManager().setTickRate(1000.0F);
+            var profile=HandTickProfile.start();
             long started=System.nanoTime();
             var watchdog=new BuilderTpsWatchdog(h.getTick(),started);
             int[] best={0},bestLedger={0},lastClear={0};
@@ -181,6 +182,7 @@ public final class BuilderHandFullGameTest {
                     if(highestComplete==y-1&&layerCorrect[y]==perLayer[y])highestComplete=y;
                 }
                 if(!level.getBlockState(sentinel).is(Blocks.GOLD_BLOCK)||!level.getBlockState(lower).is(Blocks.BEDROCK)){
+                    profile.finish();
                     h.fail("HAND protection violation");return;
                 }
                 if(tick%5000==0)System.out.println("[HAND FULL PROGRESS] tick="+tick+" ms="+elapsed
@@ -189,6 +191,7 @@ public final class BuilderHandFullGameTest {
                         +" layers="+java.util.Arrays.toString(layerCorrect)+" problem="+table.problem());
                 boolean complete=table.phase()==WorkerPhase.COMPLETE;
                 if(complete||slow||elapsed>=LIMIT_MS||now-lastProgress[0]>=stallNanos){
+                    profile.finish();
                     String outcome=complete?(correct==expected.size()?(omittedCount==0?"PASS":"UNSUPPORTED_REMAINDER"):"MISMATCH"):
                             slow?"LOW_TPS":elapsed>=LIMIT_MS?"TIME_LIMIT":"STALL";
                     System.out.println("[HAND FULL RESULT] outcome="+outcome+" correct="+correct

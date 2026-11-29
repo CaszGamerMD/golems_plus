@@ -1086,6 +1086,11 @@ public final class BuilderBuildService {
 
     public static void dispatch(ServerLevel level,WorkerStationBlockEntity table){
         BuilderChunkTickets.tick(level,table);
+        var preload=schedules.get(table);
+        if(preload!=null&&table.activeOrder()!=null
+                &&preload.job().equals(table.activeOrder())
+                &&table.phase()!=WorkerPhase.PAUSED&&table.phase()!=WorkerPhase.COMPLETE)
+            preload.window().prefetch(level.getGameTime(),System.nanoTime());
         // Also recover completed jobs saved by older versions with a live
         // warehouse ticket. A stale request otherwise blocks retirement
         // even after every schematic block has been placed.
@@ -1482,6 +1487,7 @@ public final class BuilderBuildService {
             var assigned=zoneSchedule(table,plan);
             int layer=table.builderActiveLayer(plan.steps());
             assigned.window().advance(layer);
+            assigned.window().prefetch(level.getGameTime(),System.nanoTime());
             var zone=assigned.window().activeZone(worker.getUUID());
             // Completion is per Builder's ORIGINAL X/Z zone, across all
             // heights. A worker that was already sent home must FINISH
