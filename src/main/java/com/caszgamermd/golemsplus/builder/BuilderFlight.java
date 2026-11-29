@@ -32,7 +32,7 @@ public final class BuilderFlight {
         int next;
         BlockPos goal;
         long retryAt;
-        Vec3 lastPosition;
+        final BuilderFlightProgress progress=new BuilderFlightProgress();
         int stuckTicks;
         Vec3 origin;
         long landingRetryAt;
@@ -58,11 +58,17 @@ public final class BuilderFlight {
         Flight flight = flights.get(worker);
         return flight != null && flight.next < flight.path.size();
     }
+    /** Only physical forward progress along the committed route counts. */
+    static boolean makingProgress(BuilderGolem worker,long now){
+        Flight f=flights.get(worker);
+        return f!=null&&f.progress.recent(now);
+    }
     public static void stop(BuilderGolem worker) {
         Flight flight = flights.get(worker);
         if (flight != null) {
             flight.path = List.of();
             flight.next = 0;
+            flight.progress.clear();
         }
         worker.setDeltaMovement(Vec3.ZERO);
     }
@@ -440,7 +446,7 @@ public final class BuilderFlight {
         BuilderTrace.decision(level,worker,"FLIGHT_ACCEPT",goal,"legs="+path.size()+" destination="+destination);
         flight.path = path;
         flight.next = 0;
-        flight.lastPosition = worker.position();
+        flight.progress.start(0,worker.position().distanceTo(path.getFirst()));
         flight.stuckTicks = 0;
         worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
         worker.setDeltaMovement(Vec3.ZERO);
@@ -1242,6 +1248,9 @@ public final class BuilderFlight {
         // Resolve arrival BEFORE any caller can request another flight.
         // The previous tick physically moved the entity to its endpoint.
         advanceReached(worker,flight);
+        if(flight.next<flight.path.size())
+            flight.progress.sample(flight.next,worker.position().distanceTo(flight.path.get(flight.next)),level.getGameTime());
+        else flight.progress.arrived(flight.next,level.getGameTime());
         if(!creative(worker)&&releaseLanding(level,worker,flight))return false;
         boolean moving = moving(worker);
         worker.setPropellerSpinning(true);
@@ -1254,11 +1263,9 @@ public final class BuilderFlight {
             worker.setPropellerSpinning(true);
             return true; // Powered hover persists while selecting the next task.
         }
-        if (worker.position().distanceToSqr(flight.lastPosition) > .01) {
-            flight.lastPosition = worker.position();
-            flight.stuckTicks = 0;
-        } else if (++flight.stuckTicks > 40) {
-            BuilderTrace.decision(level,worker,"FLIGHT_ABORT",flight.goal,"no physical displacement for 40 ticks");
+        flight.stuckTicks=flight.progress.stalledTicks();
+        if (flight.stuckTicks > 40) {
+            BuilderTrace.decision(level,worker,"FLIGHT_ABORT",flight.goal,"no forward waypoint progress for 40 ticks");
             flight.lastFailedDestination=flight.path.getLast();
             flight.failedUntil=level.getGameTime()+100;
             stop(worker);

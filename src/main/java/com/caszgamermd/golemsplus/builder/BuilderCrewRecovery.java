@@ -9,6 +9,18 @@ import java.util.*;
 /** Physical retreat barrier: no completed cells, cargo or workers are lost. */
 final class BuilderCrewRecovery {
     private static final int STALL=240, RETURN_BUDGET=1800, RESUME_GRACE=400;
+    // Bounded allowance since NEW completed work, never reset by route churn.
+    // 2400 ticks permits over 1300 blocks of nominal creative-hat flight.
+    static final int FLIGHT_GRACE_TICKS=2400;
+    static boolean hasProductiveFlight(ServerLevel level,WorkerStationBlockEntity table){
+        long now=level.getGameTime();
+        for(UUID id:table.builderWorkerIds()){
+            if(!(level.getEntity(id) instanceof BuilderGolem hat)||!BuilderFlight.creative(hat))continue;
+            if((table.claimedStep(id)>=0||table.builderClearClaim(id)>=0||hat.hasSupplyBox()
+                    ||id.equals(table.supplyRunner()))&&BuilderFlight.makingProgress(hat,now))return true;
+        }
+        return false;
+    }
     private static final class State {
         UUID job;
         int layer=Integer.MIN_VALUE,best=-1,attempts,epochWork=-1,hatPeakWork=-1;
@@ -129,6 +141,8 @@ final class BuilderCrewRecovery {
                 s.layer=layer;s.best=work;s.lastProgress=now;
                 s.hatTried.clear();s.hatRetry.clear();s.railRetained.clear();s.slabRetained.clear();
             }
+            boolean travelGrace=now-s.lastNewHatWork<FLIGHT_GRACE_TICKS
+                    &&hasProductiveFlight(level,table);
             int commissioning=table.builderActiveStepIndex(steps);
             // Vanilla may fill a column after a hat has released its claim.
             // Observe only actual matching states; never demand a flight
@@ -187,7 +201,7 @@ final class BuilderCrewRecovery {
             // Repeated handoffs can keep one hat moving forever while
             // the actual build never advances. Audit on a bounded timer
             // even then; do not reset it on mere phase/claim churn.
-            if((table.builderInFinishingPass(steps)||table.builderCommissioning())
+            if(!travelGrace&&(table.builderInFinishingPass(steps)||table.builderCommissioning())
                     &&(s.lastAudit==Long.MIN_VALUE||now-s.lastAudit>=600)
                     &&(now-s.lastNewHatWork>=500||now-s.lastProgress>=200
                         &&table.builderWorkerIds().stream().noneMatch(id->{
@@ -206,7 +220,7 @@ final class BuilderCrewRecovery {
                     return true;
                 }
             }
-            if(now-s.lastProgress>=STALL&&table.repairMissingBuilderAnchors(steps)){
+            if(!travelGrace&&now-s.lastProgress>=STALL&&table.repairMissingBuilderAnchors(steps)){
                 s.lastProgress=now;return true;
             }
             // After a sustained no-progress window, preserve troublesome
@@ -217,12 +231,12 @@ final class BuilderCrewRecovery {
             // A finishing group often needs a real depot round trip.
             // Give it more time before rotating and invalidating its orders.
             int groupWait=table.builderInFinishingPass(steps)||table.builderCommissioning()?320:160;
-            if(now-s.lastProgress>=groupWait&&(s.lastLeafCheck==Long.MIN_VALUE||now-s.lastLeafCheck>=120)){
+            if(!travelGrace&&now-s.lastProgress>=groupWait&&(s.lastLeafCheck==Long.MIN_VALUE||now-s.lastLeafCheck>=120)){
                 if(table.deferStalledBuilderGroup(steps)){
                     s.lastLeafCheck=now;s.lastProgress=now;return true;
                 }
             }
-            if(now-s.lastProgress>=200&&(s.lastLeafCheck==Long.MIN_VALUE||now-s.lastLeafCheck>=120)){
+            if(!travelGrace&&now-s.lastProgress>=200&&(s.lastLeafCheck==Long.MIN_VALUE||now-s.lastLeafCheck>=120)){
                 s.lastLeafCheck=now;
                 int active=table.builderActiveStepIndex(steps);
                 if(table.postponeStalledBuilderLeaf(steps,active)){
@@ -237,7 +251,7 @@ final class BuilderCrewRecovery {
             if(s.hatClaim.getOrDefault(id,-2)!=claim){s.hatClaim.put(id,claim);s.hatClaimSince.put(id,now);}
             if(layer==Integer.MAX_VALUE||now-s.lastProgress<STALL||now<s.graceUntil
                     ||now-s.hatClaimSince.getOrDefault(id,now)<160
-                    ||BuilderFlight.moving(worker)||worker.hasSupplyBox()
+                    ||BuilderFlight.moving(worker)||BuilderFlight.makingProgress(worker,now)||worker.hasSupplyBox()
                     ||!BuilderBuildService.canRecoverFlyingWorker(worker)
                     ||BuilderDroppedBlockRecovery.busy(worker))return false;
             if(claim<0||claim>=steps.size())return false;

@@ -177,13 +177,22 @@ public final class BuilderHandEnduranceGameTest {
             long started=System.nanoTime();
             var watchdog=new BuilderTpsWatchdog(h.getTick(),started);
             int[] best={0},bestLedger={0},lastClear={0};
-            long[] lastProgress={h.getTick()};
+            long[] lastProgress={started},lastConstructionTick={h.getTick()};
+            final long stallNanos=300_000_000_000L;
             System.out.println("[HAND ENDURANCE START] workers="+WORKERS+" expected="+expected.size()
                     +" sourceLayers=57..79 steps="+finalPlan.steps().size());
             h.startSequence().thenExecuteFor(100000000,()->{
                 long tick=h.getTick(),now=System.nanoTime(),elapsed=(now-started)/1_000_000;
                 boolean slow=watchdog.update(tick,now);
-                if(!slow&&tick%400!=0&&elapsed<1500000&&table.phase()!=WorkerPhase.COMPLETE)return;
+                // Cheap ledger/clear checks every tick; expensive world audit stays sampled.
+                int ledger=table.builderWorkDone(),clearing=table.builderClearCursor();
+                if(ledger>bestLedger[0]||clearing>lastClear[0]){
+                    lastProgress[0]=now;lastConstructionTick[0]=tick;
+                }
+                bestLedger[0]=Math.max(bestLedger[0],ledger);lastClear[0]=Math.max(lastClear[0],clearing);
+                if(tick-lastConstructionTick[0]<BuilderCrewRecovery.FLIGHT_GRACE_TICKS
+                        &&BuilderCrewRecovery.hasProductiveFlight(level,table))lastProgress[0]=now;
+                if(!slow&&tick%400!=0&&elapsed<1500000&&now-lastProgress[0]<stallNanos&&table.phase()!=WorkerPhase.COMPLETE)return;
                 int correct=0,accepted=0,physical=0;
                 var validSkips=table.builderValidSkipPositions();
                 int[] layerCorrect=new int[HEIGHT];
@@ -195,9 +204,8 @@ public final class BuilderHandEnduranceGameTest {
                     else continue;
                     correct++;layerCorrect[e.pos().getY()-origin.getY()]++;
                 }
-                int ledger=table.builderWorkDone(),clearing=table.builderClearCursor();
-                if(correct>best[0]||ledger>bestLedger[0]||clearing>lastClear[0])lastProgress[0]=tick;
-                best[0]=Math.max(best[0],correct);bestLedger[0]=Math.max(bestLedger[0],ledger);lastClear[0]=Math.max(lastClear[0],clearing);
+                if(correct>best[0]){lastProgress[0]=now;lastConstructionTick[0]=tick;}
+                best[0]=Math.max(best[0],correct);
                 int highestComplete=-1,highestTouched=-1;
                 for(int y=0;y<HEIGHT;y++){
                     if(layerCorrect[y]>0)highestTouched=y;
@@ -211,14 +219,14 @@ public final class BuilderHandEnduranceGameTest {
                         +" completedThroughOffset="+highestComplete+" highestTouchedOffset="+highestTouched
                         +" layers="+java.util.Arrays.toString(layerCorrect)+" problem="+table.problem());
                 boolean complete=table.phase()==WorkerPhase.COMPLETE;
-                if(complete||slow||elapsed>=1500000||tick-lastProgress[0]>=6000){
+                if(complete||slow||elapsed>=1500000||now-lastProgress[0]>=stallNanos){
                     String outcome=complete?(correct==expected.size()?"PASS":"MISMATCH"):
                             slow?"LOW_TPS":elapsed>=1500000?"TIME_LIMIT":"STALL";
                     System.out.println("[HAND ENDURANCE RESULT] outcome="+outcome+" correct="+correct
                             +" physical="+physical+" validSkips="+accepted+" total="+expected.size()+" best="+best[0]+" tick="+tick+" elapsedMs="+elapsed
                             +" completedThroughSourceLayer="+(57+highestComplete)+" highestTouchedSourceLayer="+(57+highestTouched)
                             +" layers="+java.util.Arrays.toString(layerCorrect)+" targets="+java.util.Arrays.toString(perLayer)
-                            +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" recentTPS="+watchdog.recentTps()+" lowTpsMs="+watchdog.lowMillis(now)+" ledger="+ledger+" problem="+table.problem());
+                            +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" recentTPS="+watchdog.recentTps()+" lowTpsMs="+watchdog.lowMillis(now)+" ledger="+ledger+" idleMs="+((now-lastProgress[0])/1_000_000)+" problem="+table.problem());
                     var missing=new java.util.TreeMap<String,Integer>();int samples=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());

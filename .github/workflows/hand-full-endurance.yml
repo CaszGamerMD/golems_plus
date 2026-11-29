@@ -6,6 +6,8 @@ on:
     paths:
       - 'test-fixtures/hand.litematic'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderLayerWindow.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlightProgress.java'
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFullGameTest.java'
       - '.github/workflows/hand-full-endurance.yml'
 permissions:
   contents: read
@@ -39,6 +41,8 @@ jobs:
           d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandFullGameTest']
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
+      - name: Verify forward-progress watchdog
+        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest'
       - name: Build until full completion, stall or four-hour limit
         shell: bash
         run: |
