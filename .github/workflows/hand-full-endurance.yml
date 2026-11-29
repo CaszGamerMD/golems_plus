@@ -20,7 +20,6 @@ jobs:
     env:
       HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
       GOLEMS_BUILDER_SCAFFOLDING: 'false'
-      HAND_PROFILE_PATH: ${{ runner.temp }}/hand-server.jfr
     steps:
       - uses: actions/checkout@v4
       - name: Verify original source
@@ -34,6 +33,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
+      - name: Configure profiler output
+        run: echo "HAND_PROFILE_PATH=$RUNNER_TEMP/hand-server.jfr" >> "$GITHUB_ENV"
+      - name: Verify budgeted layer rollover
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-window.log"
+          grep -F '[FIVE LAYER WINDOW PASS]' "$RUNNER_TEMP/hand-window.log"
       - name: Isolate full physical construction test
         run: |
           python3 - <<'PY'
@@ -66,6 +81,7 @@ jobs:
           name: hand-full-log
           path: |
             ${{ runner.temp }}/hand-full.log
+            ${{ runner.temp }}/hand-window.log
             ${{ runner.temp }}/hand-server.jfr
             ${{ runner.temp }}/hand-hot-methods.txt
             ${{ runner.temp }}/hand-hot-threads.txt
