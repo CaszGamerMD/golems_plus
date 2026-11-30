@@ -345,9 +345,9 @@ public final class BuilderBuildService {
                 ||BuilderScaffolding.isControllingMovement(worker)
                 ||BuilderScaffoldPlanA.hasPlan(worker))return -1;
         var eligible=new java.util.ArrayList<Integer>();
-        for(int idx:table.builderLayerIndices(steps,table.builderWorkerLayer(steps,worker.getUUID()))){
+        for(int idx:table.builderLayerIndices(steps,table.builderActiveLayer(steps))){
             var step=steps.get(idx);
-            if(!table.builderStepInActivePhase(worker.getUUID(),steps,idx)
+            if(!table.builderStepInActivePhase(steps,idx)
                     ||!table.builderStepReadyForClaim(idx)
                     ||table.builderStepClaimedByOther(worker.getUUID(),idx)
                     ||reservedForTeammate(table,worker.getUUID(),idx,level.getGameTime())
@@ -454,9 +454,9 @@ public final class BuilderBuildService {
     private static List<Integer> roofRescueZone(WorkerStationBlockEntity table,
             UUID worker,List<BuilderConstructionPlan.Step> steps,int layer){
         var extra=new java.util.ArrayList<Integer>();
-        for(int idx:table.builderLayerIndices(steps,layer)){
+        for(int idx:table.builderLayerIndices(steps,table.builderActiveLayer(steps))){
             var step=steps.get(idx);
-            if(table.builderStepInActivePhase(worker,steps,idx)&&table.builderStepReadyForClaim(idx)
+            if(table.builderStepInActivePhase(steps,idx)&&table.builderStepReadyForClaim(idx)
                     &&!table.builderStepClaimedByOther(worker,idx))
                 extra.add(idx);
         }
@@ -478,7 +478,7 @@ public final class BuilderBuildService {
                 ||BuilderScaffoldPlanA.hasPlan(worker)
                 ||worker.distanceToSqr(target.getX()+.5,
                         target.getY()+.5,target.getZ()+.5)>100)return;
-        int layer=table.builderWorkerLayer(steps,worker.getUUID());
+        int layer=table.builderActiveLayer(steps);
         if(activity.lookaheadEligibleLayer!=layer){
             activity.lookaheadEligible=nearbyLookaheadCandidates(
                     table,worker,steps,zone,current,target,now);
@@ -520,10 +520,10 @@ public final class BuilderBuildService {
                     int order=Double.compare(db,da);
                     return order!=0?order:Integer.compare(b,a);
                 });
-        int layer=table.builderWorkerLayer(steps,worker.getUUID());
+        int layer=table.builderActiveLayer(steps);
         for(int idx:zone){
             if(idx==current||idx<0||idx>=steps.size()
-                    ||!table.builderStepInActivePhase(worker.getUUID(),steps,idx)
+                    ||!table.builderStepInActivePhase(steps,idx)
                     ||!table.builderStepReadyForClaim(idx)
                     ||table.builderStepClaimedByOther(worker.getUUID(),idx)
                     ||reservedForTeammate(table,worker.getUUID(),idx,now))
@@ -573,13 +573,13 @@ public final class BuilderBuildService {
                 ||completed<0||completed>=steps.size())return null;
         var previous=steps.get(completed);
         boolean group=BuilderFlight.creative(worker);
-        int layer=table.builderWorkerLayer(steps,worker.getUUID());
+        int layer=table.builderActiveLayer(steps);
         BlockPos pose=worker.blockPosition();
         int best=-1;
         double bestDistance=Double.POSITIVE_INFINITY;
         for(int idx:zone){
             if(idx==completed||idx<0||idx>=steps.size()
-                    ||!table.builderStepInActivePhase(worker.getUUID(),steps,idx)
+                    ||!table.builderStepInActivePhase(steps,idx)
                     ||!table.builderStepReadyForClaim(idx)
                     ||table.builderStepClaimedByOther(worker.getUUID(),idx)
                     ||reservedForTeammate(table,worker.getUUID(),idx,
@@ -631,7 +631,7 @@ public final class BuilderBuildService {
         var rotation=BuildSite.Rotation.values()[table.builderRotation()/90];
         var mirror=BuildSite.Mirror.values()[table.builderMirror()];
         for(int idx:zone){
-            if(idx<0||idx>=steps.size()||!table.builderStepInActivePhase(worker.getUUID(),steps,idx)
+            if(idx<0||idx>=steps.size()||!table.builderStepInActivePhase(steps,idx)
                     ||!table.builderStepReadyForClaim(idx)||table.builderStepClaimedByOther(worker.getUUID(),idx)
                     ||reservedForTeammate(table,worker.getUUID(),idx,now))continue;
             var step=steps.get(idx);
@@ -708,7 +708,7 @@ public final class BuilderBuildService {
         if(choice==null)return;
         int next=choice.index();
         if(next<0||next>=steps.size()
-                ||!table.builderStepInActivePhase(worker.getUUID(),steps,next)
+                ||!table.builderStepInActivePhase(steps,next)
                 ||!table.builderStepReadyForClaim(next)
                 ||table.builderStepClaimedByOther(worker.getUUID(),next)
                 ||reservedForTeammate(table,worker.getUUID(),next,
@@ -1520,20 +1520,6 @@ public final class BuilderBuildService {
             assigned.window().advance(layer);
             assigned.window().prefetch(level.getGameTime(),System.nanoTime());
             var zone=assigned.window().activeZone(worker.getUUID());
-            UUID waterWorker=table.builderWaterWorker(plan.steps());
-            if(waterWorker!=null){
-                if(waterWorker.equals(worker.getUUID())){
-                    // One physical water worker covers the entire oldest layer.
-                    zone=assigned.layerSteps().getOrDefault(layer,zone);
-                }else{
-                    // Keep the oldest slice resident; do not advance the
-                    // shared five-layer window past unfinished water.
-                    layer=table.builderWorkerLayer(plan.steps(),worker.getUUID());
-                    var slice=assigned.window().slice(layer);
-                    zone=slice==null?assigned.layerSteps().getOrDefault(layer,List.of()):
-                            slice.zones().getOrDefault(worker.getUUID(),List.of());
-                }
-            }
             // Completion is per Builder's ORIGINAL X/Z zone, across all
             // heights. A worker that was already sent home must FINISH
             // the physical trip before the rescue watchdog can recruit
@@ -1548,7 +1534,7 @@ public final class BuilderBuildService {
             // The others stay at OnSite; any in-flight claim is finished
             // safely rather than discarding its paid materials mid-step.
             boolean hatRescue=BuilderFlight.creative(worker)&&roofNeedsHelp(level,table);
-            if(hatRescue||waterWorker!=null){
+            if(hatRescue){
                 layerStaff=assigned.roster();
             }
             if(!layerStaff.contains(worker.getUUID())&&currentClaim<0
@@ -1589,7 +1575,7 @@ public final class BuilderBuildService {
             boolean ownLayerClear=true;
             for(int idx:zone)
                 if(idx>=0&&idx<plan.steps().size()
-                        &&table.builderStepInActivePhase(worker.getUUID(),plan.steps(),idx)
+                        &&table.builderStepInActivePhase(plan.steps(),idx)
                         &&!table.builderZoneDone(List.of(idx))){
                     ownLayerClear=false;break;
                 }
@@ -1618,7 +1604,7 @@ public final class BuilderBuildService {
                     if(request.getValue().until()>level.getGameTime()
                             &&!request.getValue().failedWorker().equals(worker.getUUID())
                             &&requested>=0&&requested<plan.steps().size()
-                            &&table.builderStepInActivePhase(worker.getUUID(),plan.steps(),requested)
+                            &&table.builderStepInActivePhase(plan.steps(),requested)
                             &&table.builderStepReadyForClaim(requested)){
                         teammateRequested=true;break;
                     }
@@ -1636,7 +1622,7 @@ public final class BuilderBuildService {
                 var rescue=roofRescueZone(table,worker.getUUID(),
                         plan.steps(),layer);
                 if(index>=0&&!rescue.contains(index)
-                        &&table.builderStepInActivePhase(worker.getUUID(),plan.steps(),index)
+                        &&table.builderStepInActivePhase(plan.steps(),index)
                         &&table.builderStepReadyForClaim(index))rescue.add(index);
                 if(!rescue.isEmpty()&&materialOffers.isEmpty()){
                     zone=rescue;
@@ -1672,7 +1658,7 @@ public final class BuilderBuildService {
             }
             if(index<0||index>=plan.steps().size()
                     ||!zone.contains(index)
-                    ||!table.builderStepInActivePhase(worker.getUUID(),plan.steps(),index)
+                    ||!table.builderStepInActivePhase(plan.steps(),index)
                     ||!table.builderStepReadyForClaim(index)){
                 index=-1;
                 // Expensive frontier probes are spread across the crew's
@@ -1798,7 +1784,7 @@ public final class BuilderBuildService {
             activity.frontierWaitSince=-1;
             var claimedStep=plan.steps().get(index);
             int activeLayer=table.builderActiveLayer(plan.steps());
-            if(!table.builderStepInActivePhase(worker.getUUID(),plan.steps(),index)){
+            if(!table.builderStepInActivePhase(plan.steps(),index)){
                 // Defensive execution guard: even a stale claim from a
                 // previous build version must not break the Y-layer rule.
                 table.setProblem("Builder waiting for completion of Y="+activeLayer
@@ -2889,11 +2875,6 @@ public final class BuilderBuildService {
                         return;
                     }
                 }
-            }
-            if(!table.builderWaterBelowReady(plan.steps(),step)){
-                table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
-                table.setProblem("Waiting for physical water directly below "+pos);
-                return;
             }
             // Check live neighbors immediately before an actual water
             // write, not just the saved completion bits at assignment.

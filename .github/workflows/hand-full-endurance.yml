@@ -17,8 +17,6 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderHopperMarkers.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlan.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderVegetation.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderWaterNeighborhood.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderLayerGateGameTest.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBlockResolver.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderAnchorSchedule.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPistonWork.java'
@@ -59,7 +57,7 @@ jobs:
           from pathlib import Path
           p=Path('src/gametest/resources/fabric.mod.json')
           d=json.loads(p.read_text())
-          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest','com.caszgamermd.golemsplus.builder.BuilderIgnoredPlantProgressGameTest','com.caszgamermd.golemsplus.builder.BuilderLayerGateGameTest']
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest','com.caszgamermd.golemsplus.builder.BuilderIgnoredPlantProgressGameTest']
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-window.log"
