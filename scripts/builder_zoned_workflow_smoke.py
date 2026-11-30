@@ -26,7 +26,9 @@ assert 'readBuilderProgressBits(in,"builder_finished_bits_v2")' in station
 assert 'writeBuilderProgressBits(out,"builder_finished_bits_v2",finishedBits)' in station
 assert "builderCursor+bit" in station
 assert "var assigned=zoneSchedule(table,plan)" in build
-assert "assigned.tasks().steps(worker.getUUID())" in build
+assert "assigned.window().advance(layer)" in build
+assert "assigned.window().prefetch(level.getGameTime(),System.nanoTime())" in build
+assert "assigned.window().activeZone(worker.getUUID())" in build
 assert "table.claimPreferredBuilderZoneStep(" in build
 assert "BuilderZoneWorkPlan.compile(cache.steps(),cache.zones()," in build
 assert "worker.getUUID(),zone,plan.steps(),next.index()" in build
