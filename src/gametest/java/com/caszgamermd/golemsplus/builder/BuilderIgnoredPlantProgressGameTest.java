@@ -57,7 +57,9 @@ public final class BuilderIgnoredPlantProgressGameTest {
         }
         for(String raw:List.of("minecraft:farmland[moisture=7]","minecraft:dirt","minecraft:grass_block",
                 "minecraft:pumpkin","minecraft:melon","minecraft:hay_block","minecraft:moss_block",
-                "minecraft:bamboo_block","minecraft:jungle_log","minecraft:hopper")){
+                "minecraft:bamboo_block","minecraft:jungle_log","minecraft:hopper",
+                "minecraft:mangrove_roots[waterlogged=false]","minecraft:mangrove_roots[waterlogged=true]",
+                "minecraft:muddy_mangrove_roots[axis=y]")){
             if(BuilderVegetation.ignoreSchematicState(raw)){h.fail("Crop filter removed structure "+raw);return;}
         }
         h.succeed();
