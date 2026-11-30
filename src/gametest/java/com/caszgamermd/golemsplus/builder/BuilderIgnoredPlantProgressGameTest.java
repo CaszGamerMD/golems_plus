@@ -46,6 +46,17 @@ public final class BuilderIgnoredPlantProgressGameTest {
                 at.getZ()+3,ignored?"minecraft:wheat":"minecraft:stone",
                 ignored?null:"minecraft:stone",ignored);
     }
+    // These are ledger tests, not autonomous navigation tests. Simulate
+    // the actual paid world placement before recording its completion,
+    // so the final physical audit can distinguish real stone from air.
+    private static boolean completeStone(GameTestHelper h,Fixture f,int index,
+            List<BuilderConstructionPlan.Step> steps){
+        var step=steps.get(index);
+        var at=new BlockPos(step.x(),step.y(),step.z());
+        h.getLevel().setBlock(at,Blocks.STONE.defaultBlockState(),3);
+        return h.getLevel().getBlockState(at).is(Blocks.STONE)
+                &&f.table.completeBuilderStep(f.worker,index);
+    }
     @GameTest(maxTicks=100,skyAccess=true)
     public void handCropsAndVinesAreOptionalButStructureIsNot(GameTestHelper h){
         for(String raw:List.of("minecraft:carrots[age=7]","minecraft:wheat[age=7]",
@@ -110,7 +121,7 @@ public final class BuilderIgnoredPlantProgressGameTest {
             h.fail("Ignored plants entered initial progress/work queue");return;
         }
         if(f.table.claimBuilderZoneStep(f.worker,List.of(0,1,2,3),steps)!=0
-                ||!f.table.completeBuilderStep(f.worker,0)){
+                ||!completeStone(h,f,0,steps)){
             h.fail("Could not complete first REAL block");return;
         }
         f.table.reconcileBuilderWork(steps);
@@ -120,7 +131,7 @@ public final class BuilderIgnoredPlantProgressGameTest {
             h.fail("Crop incorrectly inflated required count or ended early");return;
         }
         if(f.table.claimBuilderZoneStep(f.worker,List.of(0,1,2,3),steps)!=2
-                ||!f.table.completeBuilderStep(f.worker,2)
+                ||!completeStone(h,f,2,steps)
                 ||f.table.phase()!=WorkerPhase.COMPLETE
                 ||f.table.builderWorkDone()!=2
                 ||f.table.builderCursor()!=4){
@@ -179,7 +190,7 @@ public final class BuilderIgnoredPlantProgressGameTest {
         var filtered=List.of(block(f.at,3,false),block(f.at,4,true));
         f.table.reconcileBuilderWork(filtered);
         if(f.table.claimBuilderZoneStep(f.worker,List.of(0,1),filtered)!=0
-                ||!f.table.completeBuilderStep(f.worker,0)
+                ||!completeStone(h,f,0,filtered)
                 ||f.table.phase()!=WorkerPhase.COMPLETE
                 ||f.table.builderWorkDone()!=1
                 ||f.table.builderWorkTotal()!=1){
@@ -206,7 +217,7 @@ public final class BuilderIgnoredPlantProgressGameTest {
                 block(f.at,5,false),block(f.at,6,true));
         f.table.reconcileBuilderWork(steps);
         if(f.table.claimBuilderZoneStep(f.worker,List.of(0,1,2,3),steps)!=0
-                ||!f.table.completeBuilderStep(f.worker,0)){
+                ||!completeStone(h,f,0,steps)){
             h.fail("Could not preserve previously finished stone");return;
         }
         if(!f.table.setBuilderIgnorePlants(f.owner,false)){
