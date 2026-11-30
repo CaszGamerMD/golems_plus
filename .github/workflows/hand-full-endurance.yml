@@ -16,6 +16,9 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSpatialIndex.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderHopperMarkers.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlan.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderAnchorSchedule.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPistonWork.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFullGameTest.java'
       - '.github/workflows/hand-full-endurance.yml'
 permissions:
