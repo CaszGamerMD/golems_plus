@@ -22,8 +22,11 @@ public final class BuilderVegetation {
         Identifier id=Identifier.tryParse(name);
         if(id==null||!BuiltInRegistries.BLOCK.containsKey(id))return false;
         Block block=BuiltInRegistries.BLOCK.getValue(id);
-        if(block instanceof BushBlock)return true;
         String path=id.getPath();
+        // Mangrove roots are structural, waterloggable building blocks,
+        // not growing vegetation. Exempt both variants before generic filters.
+        if(name.equals("minecraft:mangrove_roots")||name.equals("minecraft:muddy_mangrove_roots"))return false;
+        if(block instanceof BushBlock)return true;
         return path.equals("azalea")||path.equals("flowering_azalea")
                 ||path.endsWith("_tulip")||path.equals("poppy")
                 ||path.equals("dandelion")||path.equals("blue_orchid")
