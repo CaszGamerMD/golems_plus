@@ -16,10 +16,12 @@ public final class BuilderWaterNeighborhood {
     private record DryCell(int index,String state){}
     private record Neighbor(BlockPos pos,DryCell cell){}
     private final Map<BlockPos,DryCell> dry=new HashMap<>();
+    private final Map<BlockPos,Integer> plannedWater=new HashMap<>();
     private final List<List<Neighbor>> requirements;
     public BuilderWaterNeighborhood(List<BuilderConstructionPlan.Step> steps){
         for(int i=0;i<steps.size();i++){
             var step=steps.get(i);
+            if(releasesWater(step))plannedWater.put(new BlockPos(step.x(),step.y(),step.z()),i);
             if(step.ignorePlant()||BuilderWaterPass.isWaterStep(step.encodedState())
                     ||BuilderDeferredState.verification(step.encodedState()))continue;
             dry.put(new BlockPos(step.x(),step.y(),step.z()),new DryCell(i,step.encodedState()));
@@ -49,6 +51,18 @@ public final class BuilderWaterNeighborhood {
             if(host!=null)result.add(new Neighbor(pos,host));
         }
         return result;
+    }
+    /** Only an explicit source/bubble/waterlogging task below a dry cell
+     * gates its construction. Intentional air and optional flow do not. */
+    public boolean waterBelowReady(Level world,BuilderConstructionPlan.Step step,IntPredicate completed){
+        if(step.ignorePlant()||BuilderWaterPass.isWaterStep(step.encodedState())
+                ||BuilderDeferredState.verification(step.encodedState()))return true;
+        BlockPos below=new BlockPos(step.x(),step.y(),step.z()).below();
+        Integer water=plannedWater.get(below);
+        if(water==null)return true;
+        return completed.test(water)&&world.hasChunkAt(below)
+                &&world.getFluidState(below).is(net.minecraft.tags.FluidTags.WATER)
+                &&world.getFluidState(below).isSource();
     }
     public boolean ready(int index,IntPredicate completed){
         for(var neighbor:requirements.get(index))
