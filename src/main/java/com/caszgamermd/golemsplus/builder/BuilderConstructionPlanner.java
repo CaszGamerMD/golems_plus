@@ -462,7 +462,7 @@ public final class BuilderConstructionPlanner {
     public static String diagnoseBlockedZone(ServerLevel world,
             BuilderGolem worker,WorkerStationBlockEntity table,
             List<BuilderConstructionPlan.Step> steps,List<Integer> zone){
-        int y=table.builderActiveLayer(steps);
+        int y=table.builderWorkerLayer(steps,worker.getUUID());
         for(int idx:zone){
             if(idx<0||idx>=steps.size()||table.builderSchedulingLayer(steps,idx)!=y
                     ||table.builderZoneDone(List.of(idx))
@@ -557,12 +557,12 @@ public final class BuilderConstructionPlanner {
             List<BuilderConstructionPlan.Step> steps,List<Integer> zone,
             boolean lookahead,int lookaheadOffset,int lookaheadBudget,
             BlockPos afterPlacement){
-        int y=table.builderActiveLayer(steps);
+        int y=table.builderWorkerLayer(steps,worker.getUUID());
         if(y==Integer.MAX_VALUE)return null;
         List<Integer> pending=new ArrayList<>();
         for(int idx:zone){
             if(idx<0||idx>=steps.size()
-                    ||!table.builderStepInActivePhase(steps,idx)
+                    ||!table.builderStepInActivePhase(worker.getUUID(),steps,idx)
                     ||!table.builderStepReadyForClaim(idx))continue;
             pending.add(idx);
         }
