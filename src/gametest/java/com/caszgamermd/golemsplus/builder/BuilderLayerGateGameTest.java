@@ -108,7 +108,7 @@ public final class BuilderLayerGateGameTest {
         });
     }
     @GameTest(maxTicks=40,skyAccess=true)
-    public void waterWaitsForAdjacentDryWorkOnly(GameTestHelper helper){
+    public void waterWorkerFinishesDryLayerWhileCrewAdvances(GameTestHelper helper){
         ServerLevel level=helper.getLevel();
         for(int x=0;x<8;x++)for(int z=0;z<8;z++)helper.setBlock(x,1,z,Blocks.STONE);
         helper.setBlock(0,2,0,WorksiteContent.BUILDER_TABLE);
@@ -120,7 +120,7 @@ public final class BuilderLayerGateGameTest {
         }
         var owner=helper.makeMockServerPlayerInLevel();
         if(!table.claimIfUnowned(owner.getUUID())||!table.setCrewTarget(owner.getUUID(),2)
-                ||!table.setPlacedBuilderPlan(owner.getUUID(),"water-neighborhood-gate.litematic","Water barrier",at,0,0,5,0)
+                ||!table.setPlacedBuilderPlan(owner.getUUID(),"water-neighborhood-gate.litematic","Water barrier",at,0,0,7,0)
                 ||!table.setBuilderMaterialStorage(owner.getUUID(),storage)){
             helper.fail("Could not prepare water barrier");return;
         }
@@ -139,8 +139,10 @@ public final class BuilderLayerGateGameTest {
                 new BuilderConstructionPlan.Step(at.getX()+6,y,at.getZ()+6,"minecraft:rail[shape=north_south,waterlogged=false]","minecraft:rail"),
                 new BuilderConstructionPlan.Step(at.getX()+2,y,at.getZ()+3,"minecraft:water[level=0]",BuilderWaterPass.WATER_BUCKET),
                 new BuilderConstructionPlan.Step(at.getX()+3,y,at.getZ()+3,"minecraft:bubble_column[drag=false]",BuilderWaterPass.WATER_BUCKET),
-                new BuilderConstructionPlan.Step(at.getX()+3,y+1,at.getZ()+3,"minecraft:stone","minecraft:stone"));
-        List<Integer> az=List.of(0,2,3,4),bz=List.of(1);
+                new BuilderConstructionPlan.Step(at.getX()+3,y+1,at.getZ()+3,"minecraft:stone","minecraft:stone"),
+                new BuilderConstructionPlan.Step(at.getX()+6,y+1,at.getZ()+6,"minecraft:stone","minecraft:stone"),
+                new BuilderConstructionPlan.Step(at.getX()+6,y+2,at.getZ()+6,"minecraft:stone","minecraft:stone"));
+        List<Integer> az=List.of(0,2,3,4),bz=List.of(1,4,5,6);
         if(table.builderWaterNeighborsReady(steps,steps.get(2))
                 ||!table.builderWaterNeighborsReady(steps,steps.get(3))
                 ||!table.builderWaterNeighborsPresent(steps,steps.get(3))
@@ -149,25 +151,43 @@ public final class BuilderLayerGateGameTest {
         }
         helper.setBlock(2,2,2,Blocks.STONE);
         if(!table.completeBuilderStep(a.getUUID(),0)
-                ||!table.builderWaterNeighborsReady(steps,steps.get(2))
                 ||!table.builderWaterNeighborsPresent(steps,steps.get(2))
-                ||!table.builderWaterNeighborsReady(steps,steps.get(3))
-                ||!table.builderWaterNeighborsPresent(steps,steps.get(3))
-                ||!table.builderStepInActivePhase(steps,2)
-                ||table.claimBuilderZoneStep(a.getUUID(),az,steps)!=2){
-            helper.fail("Distant dry work or unfinished overhead blocked independent water");return;
+                ||table.builderStepInActivePhase(steps,2)
+                ||table.claimBuilderZoneStep(a.getUUID(),az,steps)!=-1
+                ||table.claimBuilderZoneStep(b.getUUID(),bz,steps)!=1){
+            helper.fail("Water began before all dry work completed");return;
+        }
+        helper.setBlock(6,2,6,Blocks.RAIL);
+        if(!table.completeBuilderStep(b.getUUID(),1)
+                ||!a.getUUID().equals(table.builderWaterWorker(steps))
+                ||table.claimBuilderZoneStep(a.getUUID(),az,steps)!=2
+                ||table.claimBuilderZoneStep(b.getUUID(),bz,steps)!=5
+                ||table.builderStepInActivePhase(b.getUUID(),steps,4)
+                ||table.builderStepInActivePhase(b.getUUID(),steps,6)
+                ||table.builderStepInActivePhase(b.getUUID(),steps,3)){
+            helper.fail("Expected one water worker and bounded next-layer dry overlap");return;
         }
         helper.setBlock(2,2,2,Blocks.AIR);
         if(table.builderWaterNeighborsPresent(steps,steps.get(2))){
             helper.fail("Missing paid wall passed the live water guard");return;
         }
         helper.setBlock(2,2,2,Blocks.STONE);
+        helper.setBlock(2,2,3,Blocks.WATER);
         if(!table.completeBuilderStep(a.getUUID(),2)
-                ||!table.builderWaterNeighborsReady(steps,steps.get(3))
-                ||!table.builderWaterNeighborsPresent(steps,steps.get(3))){
-            helper.fail("Unfinished overhead incorrectly blocked bubble column");return;
+                ||table.builderStepInActivePhase(b.getUUID(),steps,4)
+                ||table.claimBuilderZoneStep(a.getUUID(),az,steps)!=3){
+            helper.fail("Overhead unlocked before its own water task");return;
         }
-        System.out.println("[BUILDER WATER NEIGHBORHOOD] PASS adjacent dry prerequisite, live wall check, overhead ignored");
+        helper.setBlock(3,2,3,Blocks.WATER);
+        if(!table.completeBuilderStep(a.getUUID(),3)
+                ||!table.builderStepInActivePhase(b.getUUID(),steps,4)){
+            helper.fail("Physical water failed to unlock overhead");return;
+        }
+        helper.setBlock(3,2,3,Blocks.AIR);
+        if(table.builderStepInActivePhase(b.getUUID(),steps,4)){
+            helper.fail("Stale water completion unlocked overhead");return;
+        }
+        System.out.println("[BUILDER WATER PIPELINE PASS] dry gate, dedicated water worker, one-layer overlap, live water below");
         helper.succeed();
     }
     @GameTest(maxTicks=40,skyAccess=true)
