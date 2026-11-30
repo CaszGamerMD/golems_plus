@@ -244,6 +244,22 @@ public final class BuilderAnchorSchedule {
                     if(anchor!=null&&anchor.index()!=i)needed.add(anchor.index());
                 }
             }
+            // A gravity-sensitive anvil can be trapped by its same-layer
+            // walls before a hat has a real placement stance. Build it
+            // after its base, but before adjacent sturdy enclosure walls.
+            // No temporary blocks, collision bypass or valid skip.
+            if(!descending&&probe!=null&&states[i]!=null
+                    &&!(states[i].getBlock() instanceof net.minecraft.world.level.block.AnvilBlock)){
+                for(Direction side:new Direction[]{Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST}){
+                    Cell neighbor=cells.get(at.relative(side));
+                    if(neighbor==null||neighbor.index()==i
+                            ||!(neighbor.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock))continue;
+                    try{
+                        probe.self=i;probe.removed.clear();probe.usePlan=true;
+                        if(states[i].isFaceSturdy(probe.view,at,side))needed.add(neighbor.index());
+                    }catch(RuntimeException|LinkageError ex){probeFailures++;}
+                }
+            }
             // Do not force the whole push line in front of a powered
             // piston: that reliably moved paid blocks out of their cells.
             // Place redstone blocks only after any nearby planned piston
