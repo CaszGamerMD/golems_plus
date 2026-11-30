@@ -121,6 +121,42 @@ public final class BuilderHandFullGameTest {
         System.out.println("[HAND PISTON DIAGNOSTIC PASS] proximity rejected; exact adhesive shift recognized");
         h.succeed();
     }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=40,skyAccess=true)
+    public void anvilStaysOnPaidEnderChest(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos base=h.absolutePos(new BlockPos(5,4,5)),top=base.above();
+        var chest=BuilderBlockResolver.resolve("minecraft:ender_chest[facing=west,waterlogged=false]",
+                BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+        var anvil=BuilderBlockResolver.resolve("minecraft:damaged_anvil[facing=east]",
+                BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+        if(chest==null||chest.item()!=net.minecraft.world.item.Items.ENDER_CHEST||anvil==null
+                ||anvil.item()!=net.minecraft.world.item.Items.DAMAGED_ANVIL){
+            h.fail("Missing paid ender chest or damaged anvil resolver");return;
+        }
+        level.setBlock(top,Blocks.AIR.defaultBlockState(),3);
+        level.setBlock(base,Blocks.AIR.defaultBlockState(),3);
+        level.setBlock(base.below(),Blocks.MOSSY_STONE_BRICK_SLAB.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SLAB_TYPE,
+                        net.minecraft.world.level.block.state.properties.SlabType.TOP),3);
+        if(BuilderAnchorSchedule.supportReady(level,top,anvil.state())){
+            h.fail("Anvil must not be placed over missing chest");return;
+        }
+        if(!BuilderMultiblock.place(level,base,chest.state(),null,null,false,true).complete()
+                ||!BuilderAnchorSchedule.supportReady(level,top,anvil.state())
+                ||!BuilderMultiblock.place(level,top,anvil.state(),null,null,false,true).complete()){
+            h.fail("Direct supported chest/anvil placement failed");return;
+        }
+        h.onEachTick(()->{
+            if(!BuilderPlacementState.matches(level.getBlockState(base),chest.state())
+                    ||!BuilderPlacementState.matches(level.getBlockState(top),anvil.state())){
+                h.fail("Anvil or chest was lost after ordinary block updates");return;
+            }
+            if(h.getTick()>=20){
+                System.out.println("[HAND ANVIL SUPPORT PASS] ender chest and exact anvil survived normal gravity ticks");
+                h.succeed();
+            }
+        });
+    }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=1000000000,skyAccess=true)
     public void buildsEntireHandAboveFarmland(GameTestHelper h){
         var level=h.getLevel();
