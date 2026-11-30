@@ -13,11 +13,11 @@ jobs:
     permissions:
       contents: write
     env:
-      SOURCE_SHA: '8167e1448384afea898c942b92ec8f5d5fefdcde'
+      SOURCE_SHA: '4ec02d1ffd7aca53c5e505407f37db1d4658e962'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '8167e1448384afea898c942b92ec8f5d5fefdcde'
+          ref: '4ec02d1ffd7aca53c5e505407f37db1d4658e962'
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -41,7 +41,7 @@ jobs:
           mkdir -p dist
           cp "${jars[0]}" dist/golems-plus-0.3.58-dev-live-test.jar
           sha256sum dist/*.jar > dist/SHA256SUMS.txt
-          printf 'Source commit: %s\nFabric Minecraft: 26.2\nLive testing snapshot; four full Matrix builds passed; broader integration has 17 required failures.\n' \
+          printf 'Source commit: %s\nFabric Minecraft: 26.2\nLive testing snapshot; hopper-proof Builder pockets and HAND recovery fixes. Full HAND and broader integration are not passing.\n' \
             "$SOURCE_SHA" > dist/BUILD-INFO.txt
           jar tf dist/*.jar | grep -q 'com/caszgamermd/golemsplus/world/EnhancedScaffoldingBlock.class'
           jar tf dist/*.jar | grep -q 'data/golems_plus/recipe/enhanced_scaffolding.json'
@@ -60,4 +60,4 @@ jobs:
           gh release create "$tag" dist/*.jar dist/SHA256SUMS.txt dist/BUILD-INFO.txt \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
             --title "Golems Plus — live-test snapshot" \
-            --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes five-direction water placement and optional flowing-water verification. Four full Matrix builds passed; 17 required broader integration tests remain failing. Live-testing snapshot, not a stable release."
+            --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes hopper-proof Builder pockets, supply recovery and HAND piston diagnostics (test-only). Full HAND and broader integration are not passing. Live-testing snapshot, not a stable release."
