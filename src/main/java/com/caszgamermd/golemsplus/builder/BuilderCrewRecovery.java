@@ -264,7 +264,9 @@ final class BuilderCrewRecovery {
             var resolved=BuilderBlockResolver.resolve(step.encodedState(),
                     BuildSite.Rotation.values()[table.builderRotation()/90],
                     BuildSite.Mirror.values()[table.builderMirror()]);
-            if(resolved!=null&&resolved.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock){
+            if(resolved!=null&&(resolved.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
+                    ||BuilderAnchorSchedule.attachedControl(resolved.state()))
+                    &&!BuilderBuildService.stagingFlyingWorker(worker)){
                 boolean blocking=BuilderPlacementSpace.stepNeedsVacating(level,target,resolved.state(),false);
                 if(BuilderFlight.safeWorkPose(level,worker,target,worker.position(),blocking))return false;
                 var retained=s.slabRetained.computeIfAbsent(claim,k->new HashSet<>());
@@ -278,7 +280,7 @@ final class BuilderCrewRecovery {
                     }
                 }
             }
-            if(BuilderRailSlope.needsExtraStock(step.encodedState())&&!s.railRetained.containsKey(claim)){
+            if(!BuilderBuildService.stagingFlyingWorker(worker)&&BuilderRailSlope.needsExtraStock(step.encodedState())&&!s.railRetained.containsKey(claim)){
                 s.railRetained.put(claim,id);
                 if(BuilderFlight.reposition(level,worker,target)){
                     s.hatClaimSince.put(id,now);s.graceUntil=now+120;
@@ -292,8 +294,13 @@ final class BuilderCrewRecovery {
             table.waitForBuilderAccess(worker.getUUID(),claim,now,"individual flight recovery");
             table.releaseBuilderWorkOrder(worker.getUUID());
             BuilderBuildService.handoffFlyingWorker(table,worker,claim,now);
+            boolean staging=BuilderBuildService.stagingFlyingWorker(worker);
             BuilderBuildService.resetFlyingWorker(worker,table);
-            BuilderFlight.reposition(level,worker,target);
+            if(staging){
+                BlockPos depot=table.builderUnloadingStorage();
+                if(depot!=null)BuilderFlight.towardStorage(level,worker,depot);
+                System.out.println("[HAT SUPPLY HANDOFF] step="+claim+" worker="+id);
+            }else BuilderFlight.reposition(level,worker,target);
             s.graceUntil=now+100;
             System.out.println("[HAT INDIVIDUAL RECOVERY] worker="+worker.getUUID()+" target="+target+" layer="+layer);
             return true;

@@ -14,7 +14,9 @@ public final class BuilderValidSkipGameTest {
         var piston=Blocks.MOVING_PISTON.defaultBlockState().setValue(BlockStateProperties.PISTON_TYPE,
                 net.minecraft.world.level.block.state.properties.PistonType.STICKY);
         if(!BuilderValidSkips.stalled(air,Blocks.HOPPER.defaultBlockState(),false)
-                ||!BuilderValidSkips.stalled(air,Blocks.POLISHED_BLACKSTONE_BUTTON.defaultBlockState(),false)
+                ||BuilderValidSkips.stalled(air,Blocks.POLISHED_BLACKSTONE_BUTTON.defaultBlockState(),false)
+                ||BuilderValidSkips.stalled(air,Blocks.DAMAGED_ANVIL.defaultBlockState(),false)
+                ||BuilderValidSkips.stalled(air,Blocks.MOSS_BLOCK.defaultBlockState(),false)
                 ||BuilderValidSkips.stalled(air,Blocks.HOPPER.defaultBlockState(),true)
                 ||!BuilderValidSkips.physics(flow,water)
                 ||!BuilderValidSkips.physics(piston,Blocks.REDSTONE_BLOCK.defaultBlockState())
@@ -25,7 +27,7 @@ public final class BuilderValidSkipGameTest {
                 ||BuilderValidSkips.physics(piston,Blocks.STONE_SLAB.defaultBlockState())){
             h.fail("Invalid exception policy");return;
         }
-        System.out.println("[VALID SKIP PASS] hopper, button, flowing water and piston motion; slabs remain mandatory");
+        System.out.println("[VALID SKIP PASS] hopper, flowing water and piston motion; buttons, anvils, moss and slabs remain mandatory");
         h.succeed();
     }
 }

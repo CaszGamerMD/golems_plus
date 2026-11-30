@@ -25,6 +25,6 @@ public final class BuilderValidSkips {
     public static boolean stalled(BlockState actual,BlockState expected,boolean hasDependents){
         if(physics(actual,expected))return true;
         return !hasDependents&&actual.isAir()
-                &&(expected.is(Blocks.HOPPER)||expected.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock);
+                &&expected.is(Blocks.HOPPER);
     }
 }

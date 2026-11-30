@@ -697,7 +697,7 @@ public final class BuilderConstructionPlanner {
                     &&actual.is(net.minecraft.world.level.block.Blocks.WATER)
                     &&actual.getFluidState().isSource())
                 return new Choice(idx,null,false,true,examined);
-            if(!state.state().canSurvive(world,target)&&!(BuilderWaterPass.isBubbleColumn(step.encodedState())
+            if(!BuilderAnchorSchedule.supportReady(world,target,state.state())&&!(BuilderWaterPass.isBubbleColumn(step.encodedState())
                     &&BuilderWaterPass.sourceReady(world,target,state.state()))
                     &&!BuilderBlockInteractions.canRestorePlateSupport(world,target,state.state(),builtSchematic)){
                 // A source-filled lower chain can be waiting for its
@@ -737,7 +737,9 @@ public final class BuilderConstructionPlanner {
             boolean propeller=stance==null
                     &&(BuilderFlight.canAccessWork(world,worker,target,bodyBlocking)
                         ||creative&&!lookahead&&pending.size()<=32
-                            &&state.state().getBlock() instanceof net.minecraft.world.level.block.BaseRailBlock
+                            &&(state.state().getBlock() instanceof net.minecraft.world.level.block.BaseRailBlock
+                                ||state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
+                                ||BuilderAnchorSchedule.attachedControl(state.state()))
                             &&BuilderFlight.canAccessRailWork(world,worker,target,bodyBlocking)
                         ||!creative&&pending.size()<=24&&BuilderFlight.canAccessRoofWork(world,worker,target,bodyBlocking));
             if(creative&&!propeller)continue;

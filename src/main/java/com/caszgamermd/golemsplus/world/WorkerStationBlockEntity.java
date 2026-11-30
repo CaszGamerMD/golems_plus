@@ -1206,7 +1206,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             BlockPos target=new BlockPos(step.x(),step.y(),step.z());
             if(!server.hasChunkAt(target))continue;
             var desired=com.caszgamermd.golemsplus.builder.BuilderBlockResolver.resolve(step.encodedState(),rotation,mirror);
-            if(desired==null||desired.state().canSurvive(server,target))continue;
+            if(desired==null||com.caszgamermd.golemsplus.builder.BuilderAnchorSchedule.supportReady(server,target,desired.state()))continue;
             for(int a:dependencyAnchors[i]){
                 if(builderValidSkips.get(a)||!builderStepCompletedForMaterials(a)||anchorRepairAttempts.getOrDefault(a,0)>=3)continue;
                 var anchor=steps.get(a);

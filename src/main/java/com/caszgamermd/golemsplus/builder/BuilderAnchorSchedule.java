@@ -90,6 +90,33 @@ public final class BuilderAnchorSchedule {
             removed.clear();return required;
         }
     }
+    /** Face-attached controls have a single physical anchor, including a
+     * ceiling one layer above. Keep this edge even if the current world
+     * temporarily contains a different supporting block. */
+    static boolean attachedControl(BlockState state){
+        return state.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock
+                ||state.is(Blocks.LEVER);
+    }
+    static Direction controlSupport(BlockState state){
+        if(!attachedControl(state))return null;
+        String face=state.getValues().filter(v->v.property().getName().equals("face"))
+                .map(v->v.valueName()).findFirst().orElse("");
+        if(face.equals("ceiling"))return Direction.UP;
+        if(face.equals("floor"))return Direction.DOWN;
+        if(face.equals("wall")){
+            String facing=state.getValues().filter(v->v.property().getName().equals("facing"))
+                    .map(v->v.valueName()).findFirst().orElse("");
+            for(Direction d:Direction.values())if(d.getName().equals(facing))return d.getOpposite();
+        }
+        return null;
+    }
+    /** Anvils' gravity is scheduled separately from canSurvive. Never
+     * consume a paid anvil before a real non-falling-through base exists. */
+    public static boolean supportReady(LevelReader world,BlockPos pos,BlockState state){
+        return state.canSurvive(world,pos)
+                &&(!(state.getBlock() instanceof net.minecraft.world.level.block.AnvilBlock)
+                    ||!net.minecraft.world.level.block.FallingBlock.isFree(world.getBlockState(pos.below())));
+    }
     private static int scaffoldDistance(BlockState state){
         return state.getValues()
                 .filter(v->v.property().getName().equals("distance"))
@@ -203,6 +230,18 @@ public final class BuilderAnchorSchedule {
                     // Keep its normal runtime support check; do not invent
                     // an anchor or bypass placement validation.
                     probeFailures++;
+                }
+            }
+            // These dependencies do not depend on a proxy survival probe:
+            // ceiling and wall controls must wait for the exact attachment,
+            // and a gravity-sensitive anvil must wait for its planned base.
+            if(states[i]!=null){
+                Direction support=controlSupport(states[i]);
+                if(states[i].getBlock() instanceof net.minecraft.world.level.block.AnvilBlock)
+                    support=Direction.DOWN;
+                if(support!=null){
+                    Cell anchor=cells.get(at.relative(support));
+                    if(anchor!=null&&anchor.index()!=i)needed.add(anchor.index());
                 }
             }
             // Do not force the whole push line in front of a powered

@@ -207,4 +207,35 @@ public final class BuilderLayerGateGameTest {
         System.out.println("[BUILDER WATER FLOOR] PASS live side and floor checks, overhead ignored");
         helper.succeed();
     }
+    @GameTest(maxTicks=40,skyAccess=true)
+    public void ceilingControlAndAnvilRequireActualAnchors(GameTestHelper helper){
+        ServerLevel level=helper.getLevel();
+        BlockPos button=helper.absolutePos(new BlockPos(2,4,2));
+        BlockPos anvil=helper.absolutePos(new BlockPos(4,4,4));
+        helper.setBlock(2,5,2,Blocks.AIR);
+        helper.setBlock(4,3,4,Blocks.AIR);
+        List<BuilderConstructionPlan.Step> steps=List.of(
+                new BuilderConstructionPlan.Step(button.getX(),button.getY(),button.getZ(),
+                    "minecraft:polished_blackstone_button[face=ceiling,facing=east,powered=false]","minecraft:polished_blackstone_button"),
+                new BuilderConstructionPlan.Step(button.getX(),button.getY()+1,button.getZ(),"minecraft:stone","minecraft:stone"),
+                new BuilderConstructionPlan.Step(anvil.getX(),anvil.getY(),anvil.getZ(),"minecraft:damaged_anvil[facing=east]","minecraft:damaged_anvil"),
+                new BuilderConstructionPlan.Step(anvil.getX(),anvil.getY()-1,anvil.getZ(),"minecraft:stone","minecraft:stone"));
+        var graph=BuilderAnchorSchedule.compile(level,steps,BuildSite.Rotation.NONE,BuildSite.Mirror.NONE,false,java.util.Set.of());
+        var control=BuilderBlockResolver.resolve(steps.get(0).encodedState(),BuildSite.Rotation.NONE,BuildSite.Mirror.NONE).state();
+        var damaged=Blocks.DAMAGED_ANVIL.defaultBlockState();
+        if(java.util.Arrays.stream(graph.anchors()[0]).noneMatch(i->i==1)
+                ||graph.layers()[0]!=button.getY()+1
+                ||java.util.Arrays.stream(graph.anchors()[2]).noneMatch(i->i==3)
+                ||BuilderAnchorSchedule.supportReady(level,button,control)
+                ||BuilderAnchorSchedule.supportReady(level,anvil,damaged)){
+            helper.fail("Missing ceiling or anvil support dependency");return;
+        }
+        helper.setBlock(2,5,2,Blocks.STONE);
+        helper.setBlock(4,3,4,Blocks.STONE);
+        if(!BuilderAnchorSchedule.supportReady(level,button,control)
+                ||!BuilderAnchorSchedule.supportReady(level,anvil,damaged)){
+            helper.fail("Real support did not unlock the required placement");return;
+        }
+        helper.succeed();
+    }
 }

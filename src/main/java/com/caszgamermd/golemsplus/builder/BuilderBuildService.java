@@ -800,7 +800,11 @@ public final class BuilderBuildService {
      */
     static boolean canRecoverFlyingWorker(BuilderGolem worker){
         WorkerAction a=workerActions.get(worker);
-        return a!=null&&a.phase!=Action.STAGE_MATERIALS&&a.phase!=Action.COMPLETE;
+        return a!=null&&a.phase!=Action.COMPLETE;
+    }
+    static boolean stagingFlyingWorker(BuilderGolem worker){
+        WorkerAction a=workerActions.get(worker);
+        return a!=null&&a.phase==Action.STAGE_MATERIALS;
     }
     static void handoffFlyingWorker(WorkerStationBlockEntity table,BuilderGolem worker,int index,long now){
         publishHandoff(table,worker.getUUID(),index,now,"individual flight recovery");
@@ -1522,7 +1526,9 @@ public final class BuilderBuildService {
                 zone=assigned.layerSteps().getOrDefault(layer,zone);
             }
             boolean stalledRoof=roofNeedsHelp(level,table);
-            if(materialOffers.isEmpty()&&shouldParkFinishedZone(table.builderZoneDone(zone),currentClaim,
+            if(materialOffers.isEmpty()&&!(hatRescue&&BuilderReturnService.withinStorageReach(worker,table.builderUnloadingStorage())
+                    &&!roofRescueZone(table,worker.getUUID(),plan.steps(),layer).isEmpty())
+                    &&shouldParkFinishedZone(table.builderZoneDone(zone),currentClaim,
                     stalledRoof)){
                 activityForFinished(worker);
                 boolean parked=parkAtOnSite(level,worker,table);
@@ -1970,6 +1976,7 @@ public final class BuilderBuildService {
                 BuilderSupplyInventory.borrowNearby(level,worker,table,state.item(),plan.steps(),1);
             if(step.requiredItem()!=null&&worker.carriedCount(state.item())<=0
                     &&!interactionCorrection&&!repairPartner&&!reShapeRail
+                    && !BuilderSupplyInventory.creativeSupply(table)
                     &&BuilderMaterialNetwork.offer(level,worker,table,plan.steps(),index,state.item())){
                 activity.setStep(-1);return;
             }
@@ -2010,7 +2017,7 @@ public final class BuilderBuildService {
                     BuildSite.Mirror.values()[table.builderMirror()]);
             boolean restorePlateSupport=BuilderBlockInteractions.canRestorePlateSupport(
                     level,pos,state.state(),plateSupportPlan);
-            if(!state.state().canSurvive(level,pos)&&!(bubble&&BuilderWaterPass.sourceReady(level,pos,state.state()))
+            if(!BuilderAnchorSchedule.supportReady(level,pos,state.state())&&!(bubble&&BuilderWaterPass.sourceReady(level,pos,state.state()))
                     &&!restorePlateSupport){
                 // A door, wall torch, rail or other dependent schematic
                 // cell may be queued before its supporting neighbour in
@@ -2213,11 +2220,12 @@ public final class BuilderBuildService {
                 if(BuilderFlight.requestFractionalWork(level,worker,pos,bodyBlockingWork)){
                     activity.phase=Action.MOVE_TO_WORK;return;
                 }
-                if(state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock){
+                if(state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
+                        ||BuilderAnchorSchedule.attachedControl(state.state())){
                     if(BuilderFlight.requestConfinedWork(level,worker,pos,bodyBlockingWork)){
                         activity.phase=Action.MOVE_TO_WORK;return;
                     }
-                    BuilderTrace.decision(level,worker,"SLAB_APPROACH_BLOCKED",pos,
+                    BuilderTrace.decision(level,worker,"CONFINED_APPROACH_BLOCKED",pos,
                             "integer and fractional routes exhausted; feet="+worker.position()
                             +" flight="+BuilderFlight.traceStatus(worker));
                 }
@@ -2690,7 +2698,7 @@ public final class BuilderBuildService {
             // Recheck support after physical travel. A redstone-opened
             // planned wooden trapdoor is closed by a native click before
             // the plate's material can be consumed.
-            if(!state.state().canSurvive(level,pos)&&!(bubble&&BuilderWaterPass.sourceReady(level,pos,state.state()))){
+            if(!BuilderAnchorSchedule.supportReady(level,pos,state.state())&&!(bubble&&BuilderWaterPass.sourceReady(level,pos,state.state()))){
                 BlockPos support=pos.below();
                 if(!restorePlateSupport
                         ||worker.distanceToSqr(support.getX()+.5,support.getY()+.5,support.getZ()+.5)

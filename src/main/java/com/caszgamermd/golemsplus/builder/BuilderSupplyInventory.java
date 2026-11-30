@@ -600,7 +600,7 @@ public final class BuilderSupplyInventory {
         // the carrier is eligible to build, exchange an unstarted job cell
         // rather than making the requester chase a constantly moving peer.
         // The same block index remains owned by exactly one Builder.
-         for(var teammateId:table.builderWorkerIds()){
+         if(!creativeSupply(table))for(var teammateId:table.builderWorkerIds()){
             if(teammateId.equals(worker.getUUID()))continue;
             if(table.builderWorkerIds().size()>1
                     &&teammateId.equals(table.supplyRunner()))continue;
