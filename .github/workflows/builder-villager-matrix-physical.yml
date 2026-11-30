@@ -1,14 +1,5 @@
 name: Villager Matrix floating foundation - physical Builders
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/**'
-      - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderVillagerMatrixStartGameTest.java'
-      - 'src/gametest/resources/**'
-      - 'src/test/java/com/caszgamermd/golemsplus/builder/**'
-      - '.github/workflows/builder-villager-matrix-physical.yml'
   workflow_dispatch:
 permissions:
   contents: read

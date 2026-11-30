@@ -75,6 +75,8 @@ public final class BuilderBuildService {
         double lastWorkX=Double.NaN,lastWorkY=Double.NaN,lastWorkZ=Double.NaN;
         long lastMovementTick=-1;
         long supplyProgressTick=-1;
+        long supplyTripStarted=-1;
+        int supplyTrips;
         double bestSupplyDistance=Double.POSITIVE_INFINITY;
         long lastPerchEscapeTick=-1000;
         long retreatUntil=-1;
@@ -138,6 +140,7 @@ public final class BuilderBuildService {
                 lastTargetProgressTick=-1;
                 lastMovementTick=-1;lastPerchEscapeTick=-1000;
                 supplyProgressTick=-1;bestSupplyDistance=Double.POSITIVE_INFINITY;
+                supplyTripStarted=-1;supplyTrips=0;
                 lastWorkX=Double.NaN;
                 lookahead=null;lookaheadZone=List.of();
                 lookaheadEligible=List.of();
@@ -278,25 +281,40 @@ public final class BuilderBuildService {
         double distance=worker.distanceToSqr(depot.getX()+.5,
                 depot.getY()+.5,depot.getZ()+.5);
         long now=level.getGameTime();
+        if(activity.supplyTripStarted<0){
+            activity.supplyTripStarted=now;activity.supplyTrips++;
+        }
         if(activity.supplyProgressTick<0||distance<activity.bestSupplyDistance-1){
             activity.supplyProgressTick=now;
             activity.bestSupplyDistance=distance;
         }
-        if(BuilderReturnService.withinStorageReach(worker,depot)||now-activity.supplyProgressTick<=TARGET_PROGRESS_STALL_TICKS
+        boolean hat=BuilderFlight.creative(worker);
+        // A valid long depot-bound route may initially move AWAY from the
+        // chest to escape a roof. Permit it while it advances, but do not
+        // let new waypoint requests renew a failed supply trip indefinitely.
+        boolean routeProgress=BuilderFlight.makingProgress(worker,now);
+        if(BuilderReturnService.withinStorageReach(worker,depot)
                 ||BuilderScaffolding.isControllingMovement(worker)
                 ||BuilderGrappleAccess.active(worker)
-                ||BuilderFlight.moving(worker)
-                ||BuilderFlight.descentMakingProgress(level,worker,depot))return;
+                ||!hat&&(BuilderFlight.moving(worker)
+                    ||BuilderFlight.descentMakingProgress(level,worker,depot))
+                ||now-activity.supplyProgressTick<=TARGET_PROGRESS_STALL_TICKS
+                ||hat&&routeProgress&&now-activity.supplyTripStarted<1200)return;
+        if(hat&&BuilderFlight.moving(worker)&&now-activity.supplyTripStarted<1200
+                &&BuilderFlight.depotBound(worker,depot))return;
         if(BuilderFlight.creative(worker)){
             // A stationary hat has already exhausted the physical
             // supply-progress window. Hand its claim to the crew rather
             // than resetting the watchdog forever. Retain all real cargo.
+            if(table.claimedStep(worker.getUUID())!=index)return;
+            BuilderFlight.stop(worker);
             table.waitForBuilderAccess(worker.getUUID(),index,now,"stalled airborne supply trip");
             publishHandoff(table,worker.getUUID(),index,now,"stalled airborne supply trip");
             table.releaseBuilderWorkOrder(worker.getUUID());
             activity.setStep(-1);
             activity.returningToSite=true;
             activity.supplyProgressTick=-1;
+            System.out.println("[HAT SUPPLY WATCHDOG] worker="+worker.getUUID()+" released="+index+" feet="+worker.position());
             table.setProblem("Hat handed off placement after blocked supply return");
             return;
         }
@@ -1205,7 +1223,16 @@ public final class BuilderBuildService {
         }else if(table.activeOrder()==null||table.phase()==WorkerPhase.COMPLETE
                 ||table.phase()==WorkerPhase.PAUSED)
             BuilderCrewRecovery.clear(table);
-        if(BuilderFlight.enabled(worker)&&BuilderFlight.moving(worker))return;
+        if(BuilderFlight.enabled(worker)&&BuilderFlight.moving(worker)){
+            WorkerAction flightAction=workerActions.get(worker);
+            int claim=table.claimedStep(worker.getUUID());
+            if(BuilderFlight.creative(worker)&&table.activeOrder()!=null
+                    &&table.phase()!=WorkerPhase.PAUSED&&table.phase()!=WorkerPhase.COMPLETE
+                    &&flightAction!=null&&flightAction.phase==Action.STAGE_MATERIALS
+                    &&flightAction.supplyTripStarted>=0&&claim>=0)
+                watchSupplyTrip(level,worker,table,flightAction,claim);
+            return;
+        }
         // PAUSED is a recall order, not a freeze wherever the Builder
         // happens to be. Let an in-flight rope/bridge land safely, then
         // descend, walk to OnSite and empty every real inventory slot.
@@ -1633,6 +1660,7 @@ public final class BuilderBuildService {
                     ||!zone.contains(index)
                     ||!table.builderStepInActivePhase(plan.steps(),index)
                     ||!table.builderStepReadyForClaim(index)){
+                index=-1;
                 // Expensive frontier probes are spread across the crew's
                 // five-tick work cadence. Their walking/path execution
                 // continues every tick, and one blocked search cannot cause
@@ -1646,12 +1674,31 @@ public final class BuilderBuildService {
                 // use the ordinary expensive frontier probe if none exists.
                 var next=materialOffers.isEmpty()?null:BuilderConstructionPlanner.chooseLookahead(
                         level,worker,table,plan.steps(),materialOffers,0,1);
-                if(next==null)next=BuilderConstructionPlanner.choose(
+                // A depot-based rescue worker can stage the exact released
+                // material before testing the distant work route. It still
+                // needs the normal real support, permission and safe pose.
+                if(next==null&&hatRescue&&atOnSite(level,worker,table.builderUnloadingStorage())){
+                    var board=handoffBoard.get(table);
+                    if(board!=null)for(int candidate:zone){
+                        Handoff failed=board.get(candidate);
+                        if(failed==null||failed.until()<=selectionTick
+                                ||failed.failedWorker().equals(worker.getUUID()))continue;
+                        var cell=plan.steps().get(candidate);
+                        if(cell.requiredItem()==null||cell.ignorePlant()
+                                ||BuilderDeferredState.verification(cell.encodedState()))continue;
+                        index=table.claimPreferredBuilderZoneStep(worker.getUUID(),List.of(candidate),plan.steps(),candidate);
+                        if(index>=0){
+                            System.out.println("[HAT DEPOT RESCUE] worker="+worker.getUUID()+" step="+index);
+                            break;
+                        }
+                    }
+                }
+                if(index<0&&next==null)next=BuilderConstructionPlanner.choose(
                         level,worker,table,plan.steps(),zone);
                 // A zone can contain only unsupported redstone results or
                 // inaccessible cells. An idle worker may assist another
                 // reachable SAME-Y cell when the crew has stalled.
-                if(next==null&&stalledRoof){
+                if(index<0&&next==null&&stalledRoof){
                     var rescue=roofRescueZone(table,worker.getUUID(),plan.steps(),layer);
                     rescue.removeIf(candidate->reservedForTeammate(table,
                             worker.getUUID(),candidate,selectionTick));
@@ -1659,7 +1706,7 @@ public final class BuilderBuildService {
                             level,worker,table,plan.steps(),rescue);
                     if(other!=null){next=other;zone=rescue;}
                 }
-                index=next==null?-1:table.claimPreferredBuilderZoneStep(
+                if(index<0)index=next==null?-1:table.claimPreferredBuilderZoneStep(
                         worker.getUUID(),zone,plan.steps(),next.index());
                 if(BuilderTrace.enabled())BuilderTrace.decision(level,worker,
                         index<0?"CLAIM_REJECT":"CLAIM_ACCEPT",
@@ -1971,6 +2018,21 @@ public final class BuilderBuildService {
             // inventory rather than repeatedly rappelling back to OnSite.
             // The normal per-step load below will still require a genuine
             // depot visit when a later item is actually missing.
+            // Do not repeatedly fetch the same missing ordinary item after
+            // multiple completed depot trips without placing this claim.
+            if(BuilderFlight.creative(worker)&&activity.supplyTrips>=3
+                    &&activity.supplyTripStarted<0&&step.requiredItem()!=null
+                    &&worker.carriedCount(state.item())<=0&&!interactionCorrection&&!repairPartner&&!reShapeRail
+                    &&!BuilderRailSlope.needsExtraStock(step.encodedState())
+                    &&table.builderWorkerIds().size()>1){
+                long now=level.getGameTime();
+                table.waitForBuilderAccess(worker.getUUID(),index,now,"repeated material round trips");
+                publishHandoff(table,worker.getUUID(),index,now,"repeated material round trips");
+                table.releaseBuilderWorkOrder(worker.getUUID());
+                activity.setStep(-1);activity.returningToSite=true;
+                System.out.println("[HAT MATERIAL LOOP] worker="+worker.getUUID()+" step="+index+" item="+step.requiredItem());
+                return;
+            }
             if(step.requiredItem()!=null&&worker.carriedCount(state.item())<=0
                     &&!interactionCorrection&&!repairPartner&&!reShapeRail)
                 BuilderSupplyInventory.borrowNearby(level,worker,table,state.item(),plan.steps(),1);
@@ -2169,6 +2231,7 @@ public final class BuilderBuildService {
                 return;
             }
             activity.supplyProgressTick=-1;
+            activity.supplyTripStarted=-1;
             boolean bodyBlockingWork=BuilderPlacementSpace.stepNeedsVacating(
                     level,pos,state.state(),waterlog);
             // The actual five-block hand pose can already be legal even

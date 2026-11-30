@@ -6,6 +6,10 @@ on:
     paths:
       - 'test-fixtures/hand.litematic'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderLayerWindow.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderGolem.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBuildService.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlight.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderCrewRecovery.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlightProgress.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlanner.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlanIdentityCache.java'

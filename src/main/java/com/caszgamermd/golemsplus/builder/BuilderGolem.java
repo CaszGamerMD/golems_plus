@@ -5,7 +5,8 @@ import net.minecraft.core.BlockPos;
 import com.caszgamermd.golemsplus.worker.ProfessionGolemNames;
 import com.caszgamermd.golemsplus.worker.ProfessionGolemNamePool;
 import net.minecraft.core.NonNullList;
-import net.minecraft.world.Container;
+import net.minecraft.world.WorldlyContainer;
+import net.minecraft.core.Direction;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
@@ -22,7 +23,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 /** Physical construction courier. Every placement is checked server-side. */
-public final class BuilderGolem extends PathfinderMob implements Container {
+public final class BuilderGolem extends PathfinderMob implements WorldlyContainer {
     private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> COURIER=
             net.minecraft.network.syncher.SynchedEntityData.defineId(
                     BuilderGolem.class,net.minecraft.network.syncher.EntityDataSerializers.BOOLEAN);
@@ -181,6 +182,14 @@ public final class BuilderGolem extends PathfinderMob implements Container {
         return i<materials.size()?ContainerHelper.takeItem(materials,i)
                 :ContainerHelper.takeItem(toolBelt,i-materials.size());
     }
+    // A flying construction hat is an entity inventory, not a hopper
+    // input/output container. Vanilla automation must never siphon the
+    // paid materials (or tools) while a worker flies over a machine.
+    // Explicit Builder logistics still use the ordinary Container API.
+    private static final int[] NO_AUTOMATION_SLOTS=new int[0];
+    @Override public int[] getSlotsForFace(Direction direction){return NO_AUTOMATION_SLOTS;}
+    @Override public boolean canPlaceItemThroughFace(int slot,ItemStack stack,Direction direction){return false;}
+    @Override public boolean canTakeItemThroughFace(int slot,ItemStack stack,Direction direction){return false;}
     @Override public boolean canPlaceItem(int i,ItemStack item){
         if(i<0||i>=getContainerSize())return false;
         if(i<materials.size()||item.isEmpty())return true;

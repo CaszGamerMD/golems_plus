@@ -1,46 +1,6 @@
 name: Full Villager Matrix - 4 real Builders
 # Test scaffold and bubble support ordering plus bounded stalled-group recovery.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/full-villager-matrix-physical.yml'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderCrewSchedule.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderCrewRecovery.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderAnchorSchedule.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBuildService.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSupplyInventory.java'
-      - 'src/test/java/com/caszgamermd/golemsplus/builder/BuilderWaterPassTest.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlanner.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderWaterFinishGameTest.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderMultiblock.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlan.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderMaterialRules.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderMultiblockGameTest.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBlockResolver.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBlockInteractions.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderBlockInteractionsGameTest.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlacementState.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderRailSlope.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlacementSpace.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderRailTrafficGameTest.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSupplyInventory.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderScaffolding.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderScaffoldPlanA.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderReturnService.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderGrappleAccess.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlight.java'
-      - 'src/client/java/com/caszgamermd/golemsplus/render/ProfessionGolemModel.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderPropellerGameTest.java'
-      - 'src/main/java/com/caszgamermd/golemsplus/worker/WorkerNavigation.java'
-      - 'src/test/java/com/caszgamermd/golemsplus/builder/BuilderCrewScheduleTest.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderVillagerMatrixFull*'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderVillagerMatrixAssessmentGameTest.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/MatrixMovementWindow.java'
-      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/MatrixWorkWatchdog.java'
-      - 'src/gametest/resources/golems_plus_matrix/**'
-      - 'src/gametest/resources/data/golems_plus_gametest/gametest/structure/matrix_arena.snbt'
   workflow_dispatch:
 
 permissions:

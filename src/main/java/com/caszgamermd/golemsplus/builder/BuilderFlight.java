@@ -58,6 +58,12 @@ public final class BuilderFlight {
         Flight flight = flights.get(worker);
         return flight != null && flight.next < flight.path.size();
     }
+    static boolean depotBound(BuilderGolem worker,BlockPos depot){
+        Flight f=flights.get(worker);
+        if(f==null||f.path.isEmpty()||depot==null)return false;
+        Vec3 end=f.path.getLast();
+        return BuilderReturnService.withinStorageReach(end.x,end.y,end.z,depot);
+    }
     /** Only physical forward progress along the committed route counts. */
     static boolean makingProgress(BuilderGolem worker,long now){
         Flight f=flights.get(worker);

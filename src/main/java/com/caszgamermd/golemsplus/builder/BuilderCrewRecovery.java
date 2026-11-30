@@ -17,7 +17,9 @@ final class BuilderCrewRecovery {
         for(UUID id:table.builderWorkerIds()){
             if(!(level.getEntity(id) instanceof BuilderGolem hat)||!BuilderFlight.creative(hat))continue;
             if((table.claimedStep(id)>=0||table.builderClearClaim(id)>=0||hat.hasSupplyBox()
-                    ||id.equals(table.supplyRunner()))&&BuilderFlight.makingProgress(hat,now))return true;
+                    ||id.equals(table.supplyRunner()))&&BuilderFlight.makingProgress(hat,now)
+                    &&(!BuilderBuildService.stagingFlyingWorker(hat)
+                        ||BuilderFlight.depotBound(hat,table.builderUnloadingStorage())))return true;
         }
         return false;
     }

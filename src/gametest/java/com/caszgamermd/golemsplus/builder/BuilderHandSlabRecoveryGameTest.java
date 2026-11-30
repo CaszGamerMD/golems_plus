@@ -94,4 +94,25 @@ public final class BuilderHandSlabRecoveryGameTest {
             });
         }catch(Exception e){h.fail("HAND slab setup "+e);}
     }
+    @GameTest(maxTicks=100,skyAccess=true)
+    public void hopperCannotExtractConstructionPouch(GameTestHelper h){
+        var level=h.getLevel();
+        h.setBlock(2,2,2,Blocks.HOPPER);
+        var at=h.absolutePos(new BlockPos(2,2,2));
+        var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setNoAi(true);
+        worker.setPos(at.getX()+.5,at.getY()+1,at.getZ()+.5);
+        worker.setItem(0,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_SLAB,16));
+        level.addFreshEntity(worker);
+        h.onEachTick(()->{
+            if(h.getTick()<40)return;
+            if(worker.carriedCount(net.minecraft.world.item.Items.STONE_SLAB)!=16
+                    ||!(level.getBlockEntity(at) instanceof net.minecraft.world.Container hopper)
+                    ||!hopper.isEmpty()){
+                h.fail("Hopper extracted a construction material from a flying hat");return;
+            }
+            System.out.println("[HAND HOPPER POUCH PASS] all 16 slabs protected from real hopper ticks");
+            worker.discard();h.succeed();
+        });
+    }
 }

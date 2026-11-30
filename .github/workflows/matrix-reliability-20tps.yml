@@ -1,10 +1,6 @@
 name: Matrix reliability - three 20 TPS builds
 # Normal-speed diagnostic; accelerated reliability workflow remains separate.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/matrix-reliability-20tps.yml'
   workflow_dispatch:
 
 permissions:
