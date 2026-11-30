@@ -267,6 +267,7 @@ final class BuilderCrewRecovery {
                     BuildSite.Rotation.values()[table.builderRotation()/90],
                     BuildSite.Mirror.values()[table.builderMirror()]);
             if(resolved!=null&&(resolved.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
+                    ||resolved.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                     ||BuilderAnchorSchedule.attachedControl(resolved.state()))
                     &&!BuilderBuildService.stagingFlyingWorker(worker)){
                 boolean blocking=BuilderPlacementSpace.stepNeedsVacating(level,target,resolved.state(),false);

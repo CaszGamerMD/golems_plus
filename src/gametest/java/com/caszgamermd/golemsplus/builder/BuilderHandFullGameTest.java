@@ -81,6 +81,12 @@ public final class BuilderHandFullGameTest {
         return new PistonEvidence(liveCount,plannedCount,
                 liveCount>0&&BuilderPistonWork.displacementMatches(level,target,desired,planned),nearby,possible);
     }
+    private static boolean liveAdhesiveMatch(net.minecraft.server.level.ServerLevel level,Expected e,BlockState actual,
+            java.util.Map<BlockPos,BlockState> planned){
+        return actual.isAir()&&(e.state().is(Blocks.SLIME_BLOCK)||e.state().is(Blocks.HONEY_BLOCK)
+                ||e.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock)
+                &&BuilderPistonWork.adhesiveDisplacementMatches(level,e.pos(),e.state(),planned);
+    }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
     public void pistonNeighborhoodIsDiagnosticOnly(GameTestHelper h){
         var level=h.getLevel();
@@ -96,7 +102,23 @@ public final class BuilderHandFullGameTest {
                 ||!evidence.classification().equals("LIVE_PISTON_NEARBY")){
             h.fail("Piston proximity must be reported without accepting the missing slime block: "+evidence);return;
         }
-        System.out.println("[HAND PISTON DIAGNOSTIC PASS] proximity reported; no displacement claimed");
+        // A retracted downward piston pushed a slime pad and attached top slab.
+        BlockPos pad=h.absolutePos(new BlockPos(8,4,8)),slab=pad.east();
+        BlockState down=piston.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING,net.minecraft.core.Direction.DOWN);
+        BlockState top=Blocks.PALE_OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SLAB_TYPE,net.minecraft.world.level.block.state.properties.SlabType.TOP);
+        level.setBlock(pad.above(),down,2);level.setBlock(pad,Blocks.AIR.defaultBlockState(),2);
+        level.setBlock(slab,Blocks.AIR.defaultBlockState(),2);
+        level.setBlock(pad.below(),wanted,2);level.setBlock(slab.below(),top,2);
+        var plan=java.util.Map.of(pad.above(),down,pad,wanted,slab,top);
+        if(!BuilderPistonWork.displacementMatches(level,pad,wanted,plan)
+                ||!BuilderPistonWork.displacementMatches(level,slab,top,plan)){
+            h.fail("Exact adhesive piston displacement was not recognized");return;
+        }
+        level.setBlock(pad.below(),Blocks.AIR.defaultBlockState(),2);
+        if(BuilderPistonWork.displacementMatches(level,slab,top,plan)){
+            h.fail("Missing adhesive connection must not excuse a slab");return;
+        }
+        System.out.println("[HAND PISTON DIAGNOSTIC PASS] proximity rejected; exact adhesive shift recognized");
         h.succeed();
     }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=1000000000,skyAccess=true)
@@ -169,6 +191,8 @@ public final class BuilderHandFullGameTest {
                 expected.add(new Expected(at,want));
                 perLayer[at.getY()-origin.getY()]++;
             }
+            var scoringPlan=new java.util.HashMap<BlockPos,BlockState>();
+            for(var e:expected)scoringPlan.put(e.pos(),e.state());
             int omittedCount=omitted.values().stream().mapToInt(Integer::intValue).sum();
             System.out.println("[HAND FULL IMPORT] sourceOccupied=327441 basementExcluded="+below
                     +" aboveFloor=256584 unsupportedExcluded="+omittedCount+" unsupportedTypes="+omitted
@@ -250,7 +274,10 @@ public final class BuilderHandFullGameTest {
                     var live=level.getBlockState(e.pos());
                     boolean matched=BuilderPlacementState.matches(live,e.state());
                     if(matched)physical++;
-                    else if(validSkips.contains(e.pos())||BuilderValidSkips.physics(live,e.state()))accepted++;
+                    else if(validSkips.contains(e.pos())||BuilderValidSkips.physics(live,e.state())
+                            ||live.isAir()&&(e.state().is(Blocks.SLIME_BLOCK)||e.state().is(Blocks.HONEY_BLOCK)
+                                ||e.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock)
+                                &&BuilderPistonWork.adhesiveDisplacementMatches(level,e.pos(),e.state(),scoringPlan))accepted++;
                     else continue;
                     correct++;layerCorrect[e.pos().getY()-origin.getY()]++;
                 }
@@ -288,7 +315,8 @@ public final class BuilderHandFullGameTest {
                     int pistonSamples=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());
-                        if(BuilderPlacementState.matches(actual,e.state())||validSkips.contains(e.pos())||BuilderValidSkips.physics(actual,e.state()))continue;
+                        if(BuilderPlacementState.matches(actual,e.state())||validSkips.contains(e.pos())||BuilderValidSkips.physics(actual,e.state())
+                                ||liveAdhesiveMatch(level,e,actual,scoringPlan))continue;
                         missing.merge("layer="+(57+e.pos().getY()-origin.getY())+" "+e.state()+" <- "+actual,1,Integer::sum);
                         if(samples++<24)System.out.println("[HAND FULL MISSING CELL] "+e.pos()+" expected="+e.state()+" actual="+actual);
                         int sourceLayer=57+e.pos().getY()-origin.getY();

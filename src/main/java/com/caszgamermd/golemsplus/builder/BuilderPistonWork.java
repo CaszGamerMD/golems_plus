@@ -82,6 +82,7 @@ public final class BuilderPistonWork {
         if(!desired.getFluidState().isEmpty()||desired.isAir()||piston(desired)||desired.is(Blocks.PISTON_HEAD)
                 ||!level.hasChunkAt(at))return false;
         if(BuilderPlacementState.matches(level.getBlockState(at),desired))return false;
+        if(adhesiveDisplacementMatches(level,at,desired,planned))return true;
         for(Direction direction:Direction.values()){
             for(int distance=1;distance<=13;distance++){
                 BlockPos base=at.relative(direction.getOpposite(),distance);
@@ -135,6 +136,56 @@ public final class BuilderPistonWork {
             java.util.List<BuilderConstructionPlan.Step> steps,BuildSite.Rotation rotation,BuildSite.Mirror mirror){
         return displacementMatches(level,at,desired,
                 BuilderConstructionPlanner.schematicStates(steps,rotation,mirror));
+    }
+    /** Recognize a one-cell shift of a slime-attached load after a piston
+     * has retracted. Require an empty original cell, exact moved states in
+     * unplanned destinations, and an adhesive path to a matching piston.
+     * A nearby piston or a normally planned neighboring copy is insufficient. */
+    public static boolean adhesiveDisplacementMatches(ServerLevel level,BlockPos at,BlockState desired,
+            Map<BlockPos,BlockState> planned){
+        if(!level.hasChunkAt(at)||!level.getBlockState(at).isAir()||!desired.getFluidState().isEmpty()
+                ||desired.isAir()||piston(desired)||desired.is(Blocks.PISTON_HEAD))return false;
+        for(Direction shift:Direction.values()){
+            if(!shiftedCell(level,at,desired,shift,planned))continue;
+            var queue=new java.util.ArrayDeque<BlockPos>();
+            var seen=new java.util.HashSet<BlockPos>();
+            queue.add(at);seen.add(at);
+            boolean anchored=false;
+            while(!queue.isEmpty()&&seen.size()<=12){
+                BlockPos cell=queue.removeFirst();
+                BlockState state=planned.get(cell);
+                if(state==null)continue;
+                if(adhesive(state)){
+                    BlockPos base=cell.relative(shift.getOpposite());
+                    BlockState wanted=planned.get(base);
+                    if(wanted!=null&&piston(wanted)&&wanted.getValue(BlockStateProperties.FACING)==shift
+                            &&level.hasChunkAt(base)&&BuilderPlacementState.matches(level.getBlockState(base),wanted)
+                            &&!level.getBlockState(base).getValue(BlockStateProperties.EXTENDED))anchored=true;
+                }
+                for(Direction side:Direction.values()){
+                    BlockPos neighbor=cell.relative(side);
+                    BlockState next=planned.get(neighbor);
+                    if(next==null||seen.contains(neighbor)||!(adhesive(state)||adhesive(next))
+                            ||state.is(Blocks.SLIME_BLOCK)&&next.is(Blocks.HONEY_BLOCK)
+                            ||state.is(Blocks.HONEY_BLOCK)&&next.is(Blocks.SLIME_BLOCK)
+                            ||!shiftedCell(level,neighbor,next,shift,planned))continue;
+                    seen.add(neighbor);queue.add(neighbor);
+                }
+            }
+            if(anchored&&seen.size()<=12)return true;
+        }
+        return false;
+    }
+    private static boolean adhesive(BlockState state){
+        return state.is(Blocks.SLIME_BLOCK)||state.is(Blocks.HONEY_BLOCK);
+    }
+    private static boolean shiftedCell(ServerLevel level,BlockPos source,BlockState desired,Direction shift,
+            Map<BlockPos,BlockState> planned){
+        if(desired.isAir()||piston(desired)||desired.is(Blocks.PISTON_HEAD)||!desired.getFluidState().isEmpty()
+                ||!level.hasChunkAt(source)||!level.getBlockState(source).isAir())return false;
+        BlockPos dest=source.relative(shift);
+        return !planned.containsKey(dest)&&level.hasChunkAt(dest)
+                &&BuilderPlacementState.matches(level.getBlockState(dest),desired);
     }
     private static boolean piston(BlockState state){
         return state.is(Blocks.PISTON)||state.is(Blocks.STICKY_PISTON);
