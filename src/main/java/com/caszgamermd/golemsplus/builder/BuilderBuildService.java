@@ -2798,6 +2798,12 @@ public final class BuilderBuildService {
                             +" target="+state.state());
                     return;
                 }
+                if(!BuilderPlacementState.matches(level.getBlockState(pos),state.state(),step.encodedState())){
+                    table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
+                    table.setProblem("Interaction verification failed; retrying "+pos
+                            +" actual="+level.getBlockState(pos)+" wanted="+state.state());
+                    return;
+                }
                 table.recordBuilderPlacement(step.requiredItem());
                 table.completeBuilderStep(worker.getUUID(),index);
                 BuilderConstructionPlanner.noteCompleted(worker,pos);
@@ -2833,6 +2839,12 @@ public final class BuilderBuildService {
                 if(!BuilderIgnition.igniteSoulFire(level,worker,owner,pos)){
                     table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
                     table.setProblem("Soul fire needs real flint and steel and soul sand/soil at "+pos.below());
+                    return;
+                }
+                if(!BuilderPlacementState.matches(level.getBlockState(pos),state.state(),step.encodedState())){
+                    table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
+                    table.setProblem("Ignition verification failed; retrying "+pos
+                            +" actual="+level.getBlockState(pos)+" wanted="+state.state());
                     return;
                 }
                 table.recordBuilderPlacement(step.requiredItem());
@@ -3024,20 +3036,23 @@ public final class BuilderBuildService {
                 table.setProblem("Waterlogging has not retained source water at "+pos);return;
             }
             if(bubble)BuilderWaterPass.refreshBubble(level,pos,state.state());
+            // setBlock returning true is NOT proof of a completed placement:
+            // native neighbor updates may immediately remove or change it.
+            // Read the live block AFTER all placement/interaction updates.
+            // Keep the explicitly staged paid chest-half rule.
+            BlockState verified=level.getBlockState(pos);
+            if(!BuilderPlacementState.matches(verified,state.state(),step.encodedState())
+                    &&!BuilderChestWork.pendingHalf(level,pos,verified,state.state(),chestPlan)){
+                table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
+                table.setProblem("Placement verification failed; retrying "+pos
+                        +" actual="+verified+" wanted="+state.state());
+                // Do not refund a potentially dropped item. The next attempt
+                // reads the world and obtains materials only if still needed.
+                return;
+            }
             if(repairingBubbleBase){
                 BuilderConstructionPlanner.noteCompleted(worker,pos);
                 activity.notePhysicalPlacement();
-                return;
-            }
-            if(bubble&&!BuilderPlacementState.matches(
-                    level.getBlockState(pos),state.state())){
-                // Do not advance the global Y or replace an actual water
-                // block with a fake bubble column. Wait for the vanilla
-                // fluid/neighbor update; the bucket remains in the pouch.
-                table.waitForBuilderSupport(worker.getUUID(),index,
-                        level.getGameTime());
-                table.setProblem("Waiting for natural bubble column at "+pos
-                        +" (needs source water over soul sand/magma)");
                 return;
             }
             table.recordBuilderPlacement(step.requiredItem());
