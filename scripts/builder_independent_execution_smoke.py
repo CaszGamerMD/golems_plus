@@ -35,7 +35,7 @@ assert "(tickCount+getId())%5==0" in worker
 # A correct primary and incorrect companion must not skip the physical repair.
 assert service.index("if((primaryComplete||delayedLever&&BuilderPlacementState.matches(") < service.index(
     "if(!table.builderOrderPrepared(worker.getUUID())")
-assert "BuilderPlacementState.matches(\n                    existing,state.state())" in service
+assert "BuilderPlacementState.matches(\n                    existing,state.state(),step.encodedState())" in service
 assert "BuilderPlacementState.matches(\n                    partnerExisting,partnerResolved.state())" in service
 assert "BuilderBlockInteractions.placementState(state.state())))&&partnerComplete)" in service
 # Never reset a claimed navigation step just because another Builder ticks.
