@@ -48,7 +48,11 @@ assert "waterlog&&level.getBlockState(target).getBlock()==planned.getBlock()" in
 assert start < guard < payment < placed
 assert "BlockState toPlace=bubble" in build
 assert "Blocks.WATER.defaultBlockState()" in build
-assert "if(bubble&&!BuilderPlacementState.matches(" in build
+assert "BlockState verified=level.getBlockState(pos);" in build
+assert "if(!BuilderPlacementState.matches(verified,state.state(),step.encodedState())" in build
+verify=build.index("BlockState verified=level.getBlockState(pos);",placed)
+assert verify < build.index("table.recordBuilderPlacement(step.requiredItem());",verify)
+assert "return;" in build[verify:build.index("table.recordBuilderPlacement(step.requiredItem());",verify)]
 # The whole rail kit must be ready before placement, and staging
 # a full pouch must exchange real stock without discarding the rail.
 assert "BuilderSupplyInventory.loadRailKit(" in build
