@@ -23,6 +23,82 @@ public final class BuilderHandFullGameTest {
     private static final int W=113,D=142,HEIGHT=216,WORKERS=8;
     private static final long LIMIT_MS=4L*60*60*1000;
     private record Expected(BlockPos pos,BlockState state){}
+    private static final int PISTON_NEAR_RADIUS=3,PISTON_LINE_RANGE=13;
+    private record PistonEvidence(int live,int planned,boolean verifiedShift,
+            List<String> nearby,List<String> possibleDestinations){
+        String classification(){
+            return verifiedShift?"VERIFIED_LINEAR_SHIFT":live>0?"LIVE_PISTON_NEARBY":planned>0?"PLANNED_PISTON_ONLY":"NO_PISTON_NEARBY";
+        }
+    }
+    private static boolean pistonBase(BlockState state){
+        return state!=null&&(state.is(Blocks.PISTON)||state.is(Blocks.STICKY_PISTON));
+    }
+    private static boolean pistonPart(BlockState state){
+        return pistonBase(state)||state!=null&&(state.is(Blocks.PISTON_HEAD)||state.is(Blocks.MOVING_PISTON));
+    }
+    private static boolean pointsAt(BlockState state,BlockPos base,BlockPos target){
+        if(!pistonPart(state))return false;
+        var direction=state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
+        for(int d=1;d<=PISTON_LINE_RANGE;d++)if(base.relative(direction,d).equals(target))return true;
+        return false;
+    }
+    // Diagnostics only: proximity cannot prove that a piston moved a block.
+    // Look in a small neighborhood for slime/honey-linked lateral motion,
+    // and along each piston axis for the full 12-block push plus head.
+    private static PistonEvidence pistonEvidence(net.minecraft.server.level.ServerLevel level,
+            BlockPos target,BlockState desired,java.util.Map<BlockPos,BlockState> planned){
+        var probes=new java.util.LinkedHashSet<BlockPos>();
+        for(int dx=-PISTON_NEAR_RADIUS;dx<=PISTON_NEAR_RADIUS;dx++)
+            for(int dy=-PISTON_NEAR_RADIUS;dy<=PISTON_NEAR_RADIUS;dy++)
+                for(int dz=-PISTON_NEAR_RADIUS;dz<=PISTON_NEAR_RADIUS;dz++)
+                    if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)<=PISTON_NEAR_RADIUS)
+                        probes.add(target.offset(dx,dy,dz));
+        for(var direction:net.minecraft.core.Direction.values())
+            for(int d=PISTON_NEAR_RADIUS+1;d<=PISTON_LINE_RANGE;d++)probes.add(target.relative(direction,d));
+        int liveCount=0,plannedCount=0;
+        var nearby=new ArrayList<String>();
+        for(BlockPos pos:probes){
+            if(!level.hasChunkAt(pos))continue;
+            BlockState actual=level.getBlockState(pos),want=planned.get(pos);
+            int distance=Math.abs(pos.getX()-target.getX())+Math.abs(pos.getY()-target.getY())+Math.abs(pos.getZ()-target.getZ());
+            boolean live=pistonPart(actual)&&(distance<=PISTON_NEAR_RADIUS||pointsAt(actual,pos,target));
+            boolean source=pistonPart(want)&&(distance<=PISTON_NEAR_RADIUS||pointsAt(want,pos,target));
+            if(!live&&!source)continue;
+            if(live)liveCount++;
+            if(source)plannedCount++;
+            if(nearby.size()<16)nearby.add(pos.toShortString()+" distance="+distance
+                    +" live="+actual+" planned="+want+" facingTarget="+pointsAt(actual,pos,target));
+        }
+        var possible=new ArrayList<String>();
+        if(liveCount>0)for(var direction:net.minecraft.core.Direction.values()){
+            BlockPos next=target.relative(direction);
+            if(!level.hasChunkAt(next)||!BuilderPlacementState.matches(level.getBlockState(next),desired))continue;
+            BlockState source=planned.get(next);
+            // Do not count a normally correct neighboring copy as evidence.
+            if(source==null||!BuilderPlacementState.matches(source,desired))
+                possible.add(direction+" "+next.toShortString()+" live="+level.getBlockState(next)+" planned="+source);
+        }
+        return new PistonEvidence(liveCount,plannedCount,
+                liveCount>0&&BuilderPistonWork.displacementMatches(level,target,desired,planned),nearby,possible);
+    }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
+    public void pistonNeighborhoodIsDiagnosticOnly(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos target=h.absolutePos(new BlockPos(4,3,4));
+        BlockPos base=target.west(2);
+        BlockState piston=Blocks.STICKY_PISTON.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING,net.minecraft.core.Direction.EAST);
+        BlockState wanted=Blocks.SLIME_BLOCK.defaultBlockState();
+        level.setBlock(base,piston,2);
+        level.setBlock(target,Blocks.AIR.defaultBlockState(),2);
+        var evidence=pistonEvidence(level,target,wanted,java.util.Map.of(base,piston,target,wanted));
+        if(evidence.live()==0||evidence.planned()==0||evidence.verifiedShift()
+                ||!evidence.classification().equals("LIVE_PISTON_NEARBY")){
+            h.fail("Piston proximity must be reported without accepting the missing slime block: "+evidence);return;
+        }
+        System.out.println("[HAND PISTON DIAGNOSTIC PASS] proximity reported; no displacement claimed");
+        h.succeed();
+    }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=1000000000,skyAccess=true)
     public void buildsEntireHandAboveFarmland(GameTestHelper h){
         var level=h.getLevel();
@@ -204,13 +280,30 @@ public final class BuilderHandFullGameTest {
                             +" layers="+java.util.Arrays.toString(layerCorrect)+" targets="+java.util.Arrays.toString(perLayer)
                             +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" recentTPS="+watchdog.recentTps()+" lowTpsMs="+watchdog.lowMillis(now)+" ledger="+ledger+" idleMs="+((now-lastProgress[0])/1_000_000)+" problem="+table.problem());
                     var missing=new java.util.TreeMap<String,Integer>();int samples=0;
+                    // Index once, at the terminal audit only; no extra
+                    // neighborhood scans during the normal build tick.
+                    var planned=new java.util.HashMap<BlockPos,BlockState>();
+                    for(var e:expected)planned.put(e.pos(),e.state());
+                    var pistonSummary=new java.util.TreeMap<String,Integer>();
+                    int pistonSamples=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());
                         if(BuilderPlacementState.matches(actual,e.state())||validSkips.contains(e.pos())||BuilderValidSkips.physics(actual,e.state()))continue;
                         missing.merge("layer="+(57+e.pos().getY()-origin.getY())+" "+e.state()+" <- "+actual,1,Integer::sum);
                         if(samples++<24)System.out.println("[HAND FULL MISSING CELL] "+e.pos()+" expected="+e.state()+" actual="+actual);
+                        int sourceLayer=57+e.pos().getY()-origin.getY();
+                        if(e.pos().getY()-origin.getY()<=highestTouched){
+                            var evidence=pistonEvidence(level,e.pos(),e.state(),planned);
+                            pistonSummary.merge("layer="+sourceLayer+" "+e.state()+" "+evidence.classification(),1,Integer::sum);
+                            if(pistonSamples++<150)System.out.println("[HAND MISSING PISTON CHECK] layer="+sourceLayer
+                                    +" pos="+e.pos()+" expected="+e.state()+" actual="+actual
+                                    +" classification="+evidence.classification()+" livePistons="+evidence.live()
+                                    +" plannedPistons="+evidence.planned()+" neighbors="+evidence.nearby()
+                                    +" possibleShiftDestinations="+evidence.possibleDestinations());
+                        }
                     }
                     System.out.println("[HAND FULL MISSING SUMMARY] "+missing);
+                    System.out.println("[HAND MISSING PISTON SUMMARY] reached-layer mismatches="+pistonSamples+" classifications="+pistonSummary);
                     for(var worker:crew)System.out.println("[HAND FULL WORKER] "+worker.blockPosition()+" "+BuilderBuildService.debugStatus(level,worker));
                     if(outcome.equals("PASS"))h.succeed();else h.fail("Full HAND "+outcome+" "+correct+"/"+expected.size());
                 }
