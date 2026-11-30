@@ -1516,6 +1516,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 int i=dependencyOrder[dependencyPointer];
                 if(i>=builderCursor&&!builderFinishedSteps.contains(i)){
                     if(builderWaterStepReady(steps,i))return cachedBuilderFrontier=i;
+                    if(upwardWaterPipeline()&&!lateFluidSteps.contains(i))return cachedBuilderFrontier=i;
                     // Do not advance past a blocked water index permanently.
                     // An adjacent dry block can be later in dependency or
                     // deferred order. Work on eligible physical tasks first,
@@ -1593,26 +1594,68 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 com.caszgamermd.golemsplus.builder.BuildSite.Rotation.values()[builderRotation()/90],
                 com.caszgamermd.golemsplus.builder.BuildSite.Mirror.values()[builderMirror()]);
     }
-    public boolean builderStepInActivePhase(
+    private boolean upwardWaterPipeline(){
+        return builderHeightMode()!=com.caszgamermd.golemsplus.builder.BuilderMaterialRules.FROM_Y_DOWN
+                &&!builderCommissioning();
+    }
+    public boolean builderWaterBelowReady(
             java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,
-            int index){
+            com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step step){
+        return !upwardWaterPipeline()||level!=null
+                &&waterNeighborhood(steps).waterBelowReady(level,step,this::waterNeighborCompleted);
+    }
+    /** When the oldest layer enters its water pass, reserve one worker
+     * for its entire footprint. Other workers may build at most one Y ahead. */
+    public UUID builderWaterWorker(
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps){
+        int active=builderActiveStepIndex(steps);
+        if(!upwardWaterPipeline()||active<0||lateFluidSteps.contains(active)
+                ||!com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood.releasesWater(steps.get(active)))return null;
+        var ids=builderWorkerIds();
+        if(level instanceof net.minecraft.server.level.ServerLevel server){
+            for(UUID id:ids)if(server.getEntity(id) instanceof com.caszgamermd.golemsplus.builder.BuilderGolem)return id;
+        }
+        return ids.isEmpty()?null:ids.getFirst();
+    }
+    public int builderWorkerLayer(
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,UUID worker){
+        int layer=builderActiveLayer(steps);
+        UUID water=builderWaterWorker(steps);
+        return water!=null&&!water.equals(worker)&&layer!=Integer.MAX_VALUE?layer+1:layer;
+    }
+    public boolean builderStepInActivePhase(
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,int index){
         if(index<builderCursor||index>=steps.size())return false;
         int active=builderActiveStepIndex(steps);
-        if(active>=0
-                &&com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(active).encodedState()))
-            return com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(index).encodedState())&&builderAnchorsReady(index);
-        return active>=0&&index>=builderCursor&&index<steps.size()
-                &&lateFluidSteps.contains(index)==lateFluidSteps.contains(active)
-                &&(!lateFluidSteps.contains(active)||lateRetryRank.getOrDefault(index,0).equals(lateRetryRank.getOrDefault(active,0)))
-                &&builderAnchorsReady(index)
-                &&builderSchedulingLayer(steps,index)==builderSchedulingLayer(steps,active)
-                &&(com.caszgamermd.golemsplus.builder.BuilderWaterPass.samePhase(
-                        steps.get(index).encodedState(),steps.get(active).encodedState())
-                    // During the dry phase, another hat may release local
-                    // water whose own planned neighbors are already done.
-                    ||!com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(steps.get(active).encodedState())
-                        &&com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood.releasesWater(steps.get(index)))
-                &&builderWaterStepReady(steps,index);
+        if(active<0)return false;
+        var step=steps.get(index);
+        var first=steps.get(active);
+        if(com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(first.encodedState()))
+            return com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(step.encodedState())&&builderAnchorsReady(index);
+        if(com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(step.encodedState())
+                ||lateFluidSteps.contains(index)!=lateFluidSteps.contains(active)
+                ||lateFluidSteps.contains(active)&&!lateRetryRank.getOrDefault(index,0).equals(lateRetryRank.getOrDefault(active,0))
+                ||!builderAnchorsReady(index))return false;
+        int layer=builderSchedulingLayer(steps,active),targetLayer=builderSchedulingLayer(steps,index);
+        boolean water=com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood.releasesWater(step);
+        boolean watering=com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood.releasesWater(first);
+        if(upwardWaterPipeline()&&!lateFluidSteps.contains(active)){
+            if(watering){
+                if(water&&targetLayer==layer)return builderWaterStepReady(steps,index);
+                return !water&&targetLayer==layer+1&&builderWorkerIds().size()>1
+                        &&builderWaterBelowReady(steps,step);
+            }
+            return !water&&targetLayer==layer&&builderWaterBelowReady(steps,step);
+        }
+        return targetLayer==layer&&com.caszgamermd.golemsplus.builder.BuilderWaterPass.samePhase(
+                step.encodedState(),first.encodedState())&&builderWaterStepReady(steps,index);
+    }
+    public boolean builderStepInActivePhase(UUID worker,
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,int index){
+        if(!builderStepInActivePhase(steps,index))return false;
+        UUID water=builderWaterWorker(steps);
+        if(water==null)return true;
+        return water.equals(worker)==com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood.releasesWater(steps.get(index));
     }
 
     /** Each Builder owns its X/Z zone. ALL workers must finish ALL
@@ -1629,7 +1672,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         int current=builderClaims.getOrDefault(worker,-1);
         long now=level==null?0:level.getGameTime();
         if(current>=builderCursor&&current<steps.size()
-                &&builderStepInActivePhase(steps,current)
+                &&builderStepInActivePhase(worker,steps,current)
                 &&!builderFinishedSteps.contains(current)
                 &&builderMissingRetries.getOrDefault(current,0L)<=now)
             return current;
@@ -1643,7 +1686,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             boolean wrongLayer=false,runnable=false;
             for(int idx:stage){
                 if(idx<0||idx>=steps.size()
-                        ||!builderStepInActivePhase(steps,idx)){
+                        ||!builderStepInActivePhase(worker,steps,idx)){
                     wrongLayer=true;break;
                 }
                 if(idx>=builderCursor&&!builderFinishedSteps.contains(idx)
@@ -1660,7 +1703,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             var newStage=new java.util.ArrayList<Integer>(BUILDER_STAGE_SIZE);
             for(int idx:fullZone){
                 if(idx<builderCursor||idx>=steps.size()
-                        ||!builderStepInActivePhase(steps,idx)
+                        ||!builderStepInActivePhase(worker,steps,idx)
                         ||builderFinishedSteps.contains(idx)
                         ||builderMissingRetries.getOrDefault(idx,0L)>now)continue;
                 newStage.add(idx);
@@ -1674,7 +1717,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         }
         for(int idx:stage){
             if(idx<builderCursor||idx>=steps.size()
-                    ||!builderStepInActivePhase(steps,idx)
+                    ||!builderStepInActivePhase(worker,steps,idx)
                     ||builderFinishedSteps.contains(idx)
                     ||builderMissingRetries.getOrDefault(idx,0L)>now)continue;
             builderClaims.put(worker,idx);
@@ -1716,7 +1759,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         if(activeOrder==null||!builderWorkerIds().contains(worker)
                 ||steps==null||fullZone==null||preferred<0
                 ||preferred>=steps.size()||!fullZone.contains(preferred)
-                ||!builderStepInActivePhase(steps,preferred)
+                ||!builderStepInActivePhase(worker,steps,preferred)
                 ||!builderStepReadyForClaim(preferred)
                 ||builderStepClaimedByOther(worker,preferred))return -1;
         int active=builderClaims.getOrDefault(worker,-1);
@@ -1731,7 +1774,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             for(int idx:fullZone){
                 if(fresh.size()>=BUILDER_STAGE_SIZE)break;
                 if(idx==preferred||idx<0||idx>=steps.size()
-                        ||!builderStepInActivePhase(steps,idx)
+                        ||!builderStepInActivePhase(worker,steps,idx)
                         ||!builderStepReadyForClaim(idx))continue;
                 fresh.add(idx);
             }
