@@ -61,8 +61,7 @@ public final class BuilderWaterNeighborhood {
         Integer water=plannedWater.get(below);
         if(water==null)return true;
         return completed.test(water)&&world.hasChunkAt(below)
-                &&world.getFluidState(below).is(net.minecraft.tags.FluidTags.WATER)
-                &&world.getFluidState(below).isSource();
+                &&world.getFluidState(below).is(net.minecraft.tags.FluidTags.WATER);
     }
     public boolean ready(int index,IntPredicate completed){
         for(var neighbor:requirements.get(index))
