@@ -270,7 +270,7 @@ public final class BuilderVillagerMatrixFullGameTest {
         final List<BuilderConstructionPlan.Step> steps=plan.steps();
         final List<Expected> expected=new ArrayList<>(SOURCE_BLOCKS);
         int unresolved=0,ignoredPistonHeads=0;
-        for(var cell:schematic.blocks()){
+        for(var cell:BuilderHopperMarkers.replace(schematic.blocks())){
             if(BuilderMultiblock.blockId(cell.state()).equals("minecraft:piston_head")){
                 ignoredPistonHeads++;continue;
             }

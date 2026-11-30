@@ -115,7 +115,7 @@ public final class BuilderHandEnduranceGameTest {
                 if(step.companion()!=null){var c=step.companion();ignoredPositions.add(new BlockPos(c.x(),c.y(),c.z()));}
             }
             var ignoredTypes=new java.util.TreeMap<String,Integer>();
-            for(var b:cells){
+            for(var b:BuilderHopperMarkers.replace(cells)){
                 BlockPos at=new BlockPos(b.x(),b.y(),b.z());
                 if(ignoredPositions.contains(at)){ignored++;ignoredTypes.merge(BuilderMultiblock.blockId(b.state()),1,Integer::sum);continue;}
                 var want=BuilderBlockResolver.expectedState(b.state(),site.rotation(),site.mirror());

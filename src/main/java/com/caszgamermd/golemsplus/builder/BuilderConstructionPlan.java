@@ -43,7 +43,7 @@ public final class BuilderConstructionPlan {
         java.util.Set<String> unsupported=new java.util.LinkedHashSet<>();
         // Low-to-high, with a SECOND water phase on each Y. Even another
         // Builder's water source must wait until every dry cell is finished.
-        var blocks=new ArrayList<>(schematic.blocks());
+        var blocks=new ArrayList<>(BuilderHopperMarkers.replace(schematic.blocks()));
         blocks.sort(java.util.Comparator.comparingInt(LitematicFileReader.Block::y));
         // Pair only exact, reciprocal parts in this imported schematic.
         // A solitary upper half or incomplete primary is an unsupported

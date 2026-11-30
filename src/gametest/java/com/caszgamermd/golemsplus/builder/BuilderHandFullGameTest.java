@@ -80,7 +80,11 @@ public final class BuilderHandFullGameTest {
                 if(step.companion()!=null){var c=step.companion();ignoredPositions.add(new BlockPos(c.x(),c.y(),c.z()));}
             }
             var ignoredTypes=new java.util.TreeMap<String,Integer>();
-            for(var b:cells){
+            var markedCells=BuilderHopperMarkers.replace(cells);
+            long markedHoppers=0;
+            for(int i=0;i<cells.size();i++)if(cells.get(i)!=markedCells.get(i))markedHoppers++;
+            System.out.println("[HAND HOPPER MARKERS] pairs="+(markedHoppers/2)+" lanterns="+markedHoppers);
+            for(var b:markedCells){
                 BlockPos at=new BlockPos(b.x(),b.y(),b.z());
                 if(ignoredPositions.contains(at)){ignored++;ignoredTypes.merge(BuilderMultiblock.blockId(b.state()),1,Integer::sum);continue;}
                 var want=BuilderBlockResolver.expectedState(b.state(),site.rotation(),site.mirror());

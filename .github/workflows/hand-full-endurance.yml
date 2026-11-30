@@ -10,6 +10,8 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlanner.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlanIdentityCache.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSpatialIndex.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderHopperMarkers.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlan.java'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFullGameTest.java'
       - '.github/workflows/hand-full-endurance.yml'
 permissions:
@@ -61,7 +63,7 @@ jobs:
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
       - name: Verify watchdog, plan cache and packed coordinate index
-        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest'
+        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest' --tests '*BuilderHopperMarkersTest'
       - name: Build until full completion, stall or four-hour limit
         shell: bash
         run: |
