@@ -2285,6 +2285,7 @@ public final class BuilderBuildService {
                 }
                 if(state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
                         ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
+                        ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
                         ||BuilderAnchorSchedule.attachedControl(state.state())){
                     if(BuilderFlight.requestConfinedWork(level,worker,pos,bodyBlockingWork)){
                         activity.phase=Action.MOVE_TO_WORK;return;

@@ -618,7 +618,13 @@ public final class BuilderConstructionPlanner {
         if(!stocked.isEmpty()&&stocked.size()<pending.size()
                 &&(lookahead||Math.floorMod(world.getGameTime()/5,4)!=0))
             pending.sort(java.util.Comparator.comparingInt(idx->stocked.contains(idx)?0:1));
+        // Soft dry-first preference, never an additional eligibility gate.
+        // Keep the rotating search window: safe water remains available
+        // when dry candidates are inaccessible or the crew is idle.
+        pending.sort(java.util.Comparator.comparingInt(idx->
+                BuilderWaterNeighborhood.releasesWater(steps.get(idx))?1:0));
         Choice best=null;
+        int bestWet=Integer.MAX_VALUE;
         int bestTier=Integer.MAX_VALUE;
         int bestStock=Integer.MAX_VALUE;
         int bestContact=0;
@@ -740,6 +746,7 @@ public final class BuilderConstructionPlanner {
                             &&(state.state().getBlock() instanceof net.minecraft.world.level.block.BaseRailBlock
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
+                                ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
                                  ||BuilderAnchorSchedule.attachedControl(state.state()))
                             &&BuilderFlight.canAccessRailWork(world,worker,target,bodyBlocking)
                         ||!creative&&pending.size()<=24&&BuilderFlight.canAccessRoofWork(world,worker,target,bodyBlocking));
@@ -795,7 +802,10 @@ public final class BuilderConstructionPlanner {
                     -Math.min(4,table.builderAnchorDemand(steps,idx))*12
                     +(scaffold?BuilderFrontierTuning.GRAPPLE_PENALTY*2:0);
             int stockRank=stocked.contains(idx)?0:1;
-            if(stockRank<bestStock||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore)){
+            int wetRank=BuilderWaterNeighborhood.releasesWater(step)?1:0;
+            if(wetRank<bestWet||wetRank==bestWet&&(stockRank<bestStock
+                    ||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore))){
+                bestWet=wetRank;
                 bestStock=stockRank;
                 bestTier=tier;
                 bestContact=touch;

@@ -146,6 +146,11 @@ public final class BuilderPlacementState {
                     ||(id.equals("scaffolding")&&(name.equals("bottom")||name.equals("distance")))
                     ||((id.equals("tripwire")||id.equals("tripwire_hook"))
                         &&(name.equals("powered")||name.equals("attached")))
+                    // String connections are derived from adjacent string/hooks.
+                    // Preserve block identity and disarmed state; never mine
+                    // a paid string merely because a neighbor connected.
+                    ||(id.equals("tripwire")&&(name.equals("north")||name.equals("south")
+                        ||name.equals("east")||name.equals("west")))
                     ||(id.equals("target")&&name.equals("power"))
                     ||(id.endsWith("_pressure_plate")
                         &&(name.equals("power")||name.equals("powered")));

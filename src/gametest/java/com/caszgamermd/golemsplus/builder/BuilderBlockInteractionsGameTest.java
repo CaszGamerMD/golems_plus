@@ -39,6 +39,19 @@ public final class BuilderBlockInteractionsGameTest {
         h.succeed();
     }
 
+    @GameTest(maxTicks=20,skyAccess=true)
+    public void tripwireConnectionsDoNotInvalidatePaidString(GameTestHelper h){
+        var desired=Blocks.TRIPWIRE.defaultBlockState();
+        var connected=desired.setValue(net.minecraft.world.level.block.TripWireBlock.EAST,true);
+        if(!BuilderPlacementState.matches(connected,desired)
+                ||BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),desired)
+                ||BuilderPlacementState.matches(connected.setValue(
+                    net.minecraft.world.level.block.TripWireBlock.DISARMED,true),desired)){
+            h.fail("Tripwire must preserve identity and disarmed state but ignore connections");return;
+        }
+        h.succeed();
+    }
+
     @GameTest(maxTicks=90,skyAccess=true)
     public void weightedPlateOnPoweredWoodenTrapdoorCanBeRepaired(GameTestHelper h){
         var level=h.getLevel();
