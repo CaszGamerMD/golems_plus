@@ -88,6 +88,9 @@ public final class BuilderBlockResolver {
         boolean vanillaBed=block instanceof BedBlock;
         // Empty vanilla containers are paid blocks; never import inventory NBT.
         boolean vanillaContainer=id.equals("minecraft:chest")||id.equals("minecraft:trapped_chest")
+                // Ender chest contents belong to each player, not the block entity.
+                // Place the real paid chest without importing player inventory.
+                ||id.equals("minecraft:ender_chest")
                 ||id.equals("minecraft:hopper")||id.equals("minecraft:dispenser")
                 ||id.equals("minecraft:dropper")||id.equals("minecraft:barrel");
         // Paid vanilla heads retain rotation/powered state. Custom profile
