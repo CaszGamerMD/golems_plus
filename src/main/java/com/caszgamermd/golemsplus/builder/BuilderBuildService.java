@@ -2283,7 +2283,7 @@ public final class BuilderBuildService {
             activity.supplyProgressTick=-1;
             activity.supplyTripStarted=-1;
             boolean bodyBlockingWork=BuilderPlacementSpace.stepNeedsVacating(
-                    level,pos,state.state(),waterlog);
+                    level,pos,state.state(),waterlog,worker);
             // The actual five-block hand pose can already be legal even
             // when the worker is three Y below a floating block. Do not
             // force a launch/landing cycle for a placement in real reach.

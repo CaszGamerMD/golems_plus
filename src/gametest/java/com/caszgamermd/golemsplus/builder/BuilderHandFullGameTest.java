@@ -87,6 +87,44 @@ public final class BuilderHandFullGameTest {
                 ||e.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock)
                 &&BuilderPistonWork.adhesiveDisplacementMatches(level,e.pos(),e.state(),planned);
     }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=160,skyAccess=true)
+    public void flyingHatWorksInWaterButAvoidsLava(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos start=h.absolutePos(new BlockPos(5,4,5));
+        level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
+        for(int x=-2;x<=7;x++)for(int y=-1;y<=3;y++)for(int z=-2;z<=2;z++)
+            level.setBlock(start.offset(x,y,z),Blocks.AIR.defaultBlockState(),2);
+        for(int x=0;x<=4;x++)for(int y=0;y<=2;y++)for(int z=-1;z<=1;z++)
+            level.setBlock(start.offset(x,y,z),Blocks.WATER.defaultBlockState(),2);
+        var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
+        level.addFreshEntity(worker);
+        BlockPos target=start.east(3);
+        var at=net.minecraft.world.phys.Vec3.atBottomCenterOf(target);
+        var lava=start.east(6);
+        level.setBlock(lava,Blocks.LAVA.defaultBlockState(),2);
+        if(!BuilderFlight.clear(level,worker,at)
+                ||BuilderFlight.clear(level,worker,net.minecraft.world.phys.Vec3.atBottomCenterOf(lava))
+                ||BuilderPlacementSpace.stepNeedsVacating(level,target,Blocks.WATER.defaultBlockState(),false,worker)
+                ||!BuilderPlacementSpace.stepNeedsVacating(level,target,Blocks.LAVA.defaultBlockState(),false,worker)){
+            h.fail("Water must allow working while lava blocks body occupancy");return;
+        }
+        if(!BuilderFlight.request(level,worker,target)){
+            h.fail("Could not start real underwater flight");return;
+        }
+        h.onEachTick(()->{
+            if(worker.isInLava()){h.fail("Hat entered lava");return;}
+            if(worker.position().distanceToSqr(at)<.04&&!BuilderFlight.moving(worker)){
+                if(!level.getFluidState(worker.blockPosition()).is(net.minecraft.tags.FluidTags.WATER)){
+                    h.fail("Underwater test destination drained");return;
+                }
+                System.out.println("[HAND UNDERWATER FLIGHT PASS] real submerged movement, lava denied");
+                h.succeed();return;
+            }
+            if(h.getTick()>=130)h.fail("Underwater flight stalled at "+worker.position()
+                    +" entityTicks="+worker.tickCount);
+        });
+    }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=200,skyAccess=true)
     public void livingCoralWallFanStartsWaterlogged(GameTestHelper h){
         var level=h.getLevel();

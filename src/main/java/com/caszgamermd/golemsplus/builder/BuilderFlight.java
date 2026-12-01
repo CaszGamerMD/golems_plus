@@ -91,15 +91,37 @@ public final class BuilderFlight {
                 if (!level.hasChunk(x, z)) return false;
         return level.getWorldBorder().isWithinBounds(BlockPos.containing(box.getCenter()));
     }
+    /** A hat can be submerged in water, but never route its body through
+     * lava (source or flow). Check every swept cell, not just the feet. */
+    private static boolean touchesLava(ServerLevel level,AABB box){
+        AABB b=box.deflate(1e-6);
+        BlockPos.MutableBlockPos at=new BlockPos.MutableBlockPos();
+        for(int x=(int)Math.floor(b.minX);x<=(int)Math.floor(b.maxX);x++)
+            for(int y=(int)Math.floor(b.minY);y<=(int)Math.floor(b.maxY);y++)
+                for(int z=(int)Math.floor(b.minZ);z<=(int)Math.floor(b.maxZ);z++)
+                    if(level.getFluidState(at.set(x,y,z)).is(net.minecraft.tags.FluidTags.LAVA))return true;
+        return false;
+    }
+    private static boolean touchesWater(ServerLevel level,AABB box){
+        AABB b=box.deflate(1e-6);
+        BlockPos.MutableBlockPos at=new BlockPos.MutableBlockPos();
+        for(int x=(int)Math.floor(b.minX);x<=(int)Math.floor(b.maxX);x++)
+            for(int y=(int)Math.floor(b.minY);y<=(int)Math.floor(b.maxY);y++)
+                for(int z=(int)Math.floor(b.minZ);z<=(int)Math.floor(b.maxZ);z++)
+                    if(level.getFluidState(at.set(x,y,z)).is(net.minecraft.tags.FluidTags.WATER))return true;
+        return false;
+    }
     public static boolean clear(ServerLevel level, BuilderGolem worker, Vec3 position) {
         AABB box = body(worker, position);
-        return loaded(level, box) && (creative(worker)?!level.getBlockCollisions(worker,box.deflate(1e-6)).iterator().hasNext():level.noCollision(worker, box));
+        return loaded(level, box) && !touchesLava(level,box)
+                && (creative(worker)?!level.getBlockCollisions(worker,box.deflate(1e-6)).iterator().hasNext():level.noCollision(worker, box));
     }
     private static boolean sweep(ServerLevel level, BuilderGolem worker, Vec3 from, Vec3 to) {
         // The swept AABB conservatively checks the whole segment, including
         // narrow corners. No velocity can cross an unchecked wall or chunk.
         AABB box = body(worker, from).minmax(body(worker, to));
-        return loaded(level, box) && (creative(worker)?!level.getBlockCollisions(worker,box.deflate(1e-6)).iterator().hasNext():level.noCollision(worker, box));
+        return loaded(level, box) && !touchesLava(level,box)
+                && (creative(worker)?!level.getBlockCollisions(worker,box.deflate(1e-6)).iterator().hasNext():level.noCollision(worker, box));
     }
     private static Vec3 origin(BuilderGolem worker) {
         Flight flight = flights.get(worker);
@@ -1312,9 +1334,16 @@ public final class BuilderFlight {
             }
         }
         if (inEnvelope(worker, flight.origin, worker.position().add(velocity))
-                && sweep(level, worker, worker.position(), worker.position().add(velocity)))
-            worker.setDeltaMovement(velocity);
-        else {
+                && sweep(level, worker, worker.position(), worker.position().add(velocity))){
+            // Vanilla swimming travel applies water drag and buoyancy to a
+            // mob's velocity. The powered hat instead advances by a real
+            // collision-resolved move when its swept body touches water.
+            if(creative(worker)&&touchesWater(level,body(worker,worker.position())
+                    .minmax(body(worker,worker.position().add(velocity))))){
+                worker.move(net.minecraft.world.entity.MoverType.SELF,velocity);
+                worker.setDeltaMovement(Vec3.ZERO);
+            }else worker.setDeltaMovement(velocity);
+        }else {
             BuilderTrace.decision(level,worker,"FLIGHT_ABORT",flight.goal,"next swept body blocked or outside envelope");
             flight.lastFailedDestination=flight.path.getLast();
             flight.failedUntil=level.getGameTime()+100;

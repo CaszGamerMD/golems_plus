@@ -724,7 +724,7 @@ public final class BuilderConstructionPlanner {
                         world,target,state.state(),builtSchematic))continue;
             boolean bodyBlocking=BuilderPlacementSpace.stepNeedsVacating(
                     world,target,state.state(),
-                    BuilderWaterPass.isWaterlogPass(step.encodedState()));
+                    BuilderWaterPass.isWaterlogPass(step.encodedState()),worker);
             boolean creative=BuilderFlight.creative(worker);
             BlockPos stance=creative?null:BuilderPlacementSpace.approachForStep(
                     world,worker,target,bodyBlocking,lookahead,

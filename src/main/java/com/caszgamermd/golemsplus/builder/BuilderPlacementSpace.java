@@ -683,6 +683,16 @@ public final class BuilderPlacementSpace {
                 &&needsVacating(level,target,planned);
     }
 
+    /** Water does not require evacuation by a waterproof flying hat.
+     * A solid waterlogged host or lava still needs normal body clearance. */
+    static boolean stepNeedsVacating(ServerLevel level,BlockPos target,
+            BlockState planned,boolean waterlog,BuilderGolem worker){
+        if(BuilderFlight.creative(worker)&&planned!=null
+                &&planned.getFluidState().is(net.minecraft.tags.FluidTags.WATER)
+                &&planned.getCollisionShape(level,target).isEmpty())return false;
+        return stepNeedsVacating(level,target,planned,waterlog);
+    }
+
     /** Overload for a known intended material and physical collision.
      * The regular ready(...) is deliberately unchanged for unspecified
      * obstacles, so legacy callers never silently bypass safety.

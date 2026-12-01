@@ -100,6 +100,11 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
     @Override public boolean isPushable(){
         return !BuilderFlight.creative(this)&&super.isPushable();
     }
+    /** Powered hats hold a precise hover in water instead of drifting in
+     * currents. Ordinary ground workers retain vanilla fluid pushing. */
+    @Override public boolean isPushedByFluid(){
+        return !BuilderFlight.creative(this)&&super.isPushedByFluid();
+    }
     /** Inspect a stationary Builder without commands or debug logging.
      * This intentionally does not change its current path or assignment.
      */
