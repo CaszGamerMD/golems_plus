@@ -281,6 +281,18 @@ public final class BuilderHandFullGameTest {
                 crew.add(worker);
             }
             if(!table.startPlacedBuilder(id)){h.fail("Start refused");return;}
+            // Keep the mock owner online (required by Builder AI), but outside
+            // tracking distance of the forced HAND chunks. A mock connection
+            // may retain packets rather than draining them like a real client.
+            // Set HAND_OBSERVE_STATION=true to reproduce the original case.
+            boolean observeStation=Boolean.parseBoolean(System.getenv("HAND_OBSERVE_STATION"));
+            if(!observeStation){
+                owner.setPos(station.getX()+512.5,station.getY(),station.getZ()+.5);
+                level.getChunkSource().move(owner);
+            }
+            System.out.println("[HAND NETWORK MODE] observeStation="+observeStation
+                    +" owner="+owner.blockPosition()+" station="+station
+                    +" ownerOnline="+(level.getServer().getPlayerList().getPlayer(id)!=null));
             // Request faster ticks in the isolated test server; actual TPS is measured below.
             level.getServer().tickRateManager().setTickRate(1000.0F);
             var profile=HandTickProfile.start();
@@ -298,6 +310,33 @@ public final class BuilderHandFullGameTest {
                 if(tick%5000==0){
                     var heap=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
                     long used=heap.getUsed()/1048576L;
+                    long gcCount=0,gcMillis=0;
+                    for(var gc:java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()){
+                        gcCount+=Math.max(0,gc.getCollectionCount());
+                        gcMillis+=Math.max(0,gc.getCollectionTime());
+                    }
+                    var os=java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+                    long cpuMillis=-1,freeHostMiB=-1;
+                    double cpuLoad=-1;
+                    if(os instanceof com.sun.management.OperatingSystemMXBean extended){
+                        cpuMillis=extended.getProcessCpuTime()/1_000_000L;
+                        cpuLoad=extended.getProcessCpuLoad();
+                        freeHostMiB=extended.getFreeMemorySize()/1048576L;
+                    }
+                    String rss="unavailable";
+                    try(var status=Files.lines(java.nio.file.Path.of("/proc/self/status"))){
+                        rss=status.filter(line->line.startsWith("VmRSS:")).findFirst()
+                                .orElse("unavailable").replaceAll("\\s+"," ");
+                    }catch(java.io.IOException ignored){}
+                    System.out.println("[HAND RESOURCE] tick="+tick+" elapsedMs="+elapsed
+                            +" ledger="+table.builderWorkDone()+" heapMiB="+used
+                            +" nonHeapMiB="+java.lang.management.ManagementFactory.getMemoryMXBean()
+                                .getNonHeapMemoryUsage().getUsed()/1048576L
+                            +" gcCount="+gcCount+" gcMillis="+gcMillis
+                            +" cpuMillis="+cpuMillis+" cpuLoad="+cpuLoad
+                            +" freeHostMiB="+freeHostMiB+" rss="+rss
+                            +" threads="+java.lang.management.ManagementFactory.getThreadMXBean().getThreadCount()
+                            +" observeStation="+observeStation);
                     peakHeap[0]=Math.max(peakHeap[0],used);
                     System.out.println("[HAND HEAP] tick="+tick+" ledger="+table.builderWorkDone()
                             +" usedMiB="+used+" committedMiB="+heap.getCommitted()/1048576L
