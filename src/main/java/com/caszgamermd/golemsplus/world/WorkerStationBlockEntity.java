@@ -103,8 +103,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
     // Which previously unbuilt crop positions were auto-acknowledged.
     // Saved so switching the filter OFF while working can reopen them
     // without losing physically completed placements.
-    private final java.util.Set<Integer> builderAutoSkippedPlants=
-            new java.util.HashSet<>();
+    private final it.unimi.dsi.fastutil.ints.IntOpenHashSet builderAutoSkippedPlants=
+            new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
     // Terminal accepted exceptions, never part of the deferred repair queue.
     // Compact saved bits distinguish them from paid physical placements.
     private final java.util.BitSet builderValidSkips=new java.util.BitSet();
@@ -120,8 +120,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private final java.util.Set<Integer> builderClearVerified=new java.util.HashSet<>();
     private final java.util.Map<String,Integer> builderClearByFile=
             new java.util.HashMap<>();
-    private final java.util.Map<Integer,Long> builderMissingRetries=
-            new java.util.HashMap<>();
+    private final it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap builderMissingRetries=
+            new it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap();
     private UUID builderWorkerId;
     private boolean builderRecallRequested;
     // Saved chunk positions of actual crafted Builders, never substitute entities.
@@ -153,7 +153,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
     /** Out-of-order completion beyond the previous 32-step bit window.
      * This permits eight distinct ten-coordinate crew assignments.
      */
-    private final java.util.Set<Integer> builderFinishedSteps=new java.util.HashSet<>();
+    private final it.unimi.dsi.fastutil.ints.IntOpenHashSet builderFinishedSteps=new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
     private long completedAhead;
     private final java.util.Map<UUID,java.util.List<BlockPos>> trackedScaffolds=new java.util.LinkedHashMap<>();
     private boolean builderPlaced;
@@ -485,7 +485,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             builderWarehouseName=resolved;sync();
         }
     }
-    public java.util.List<BuilderJob> builderJobs(){return java.util.List.copyOf(builderJobs);}
+    public java.util.List<BuilderJob> builderJobs(){refreshSelectedBuilderJob();return java.util.List.copyOf(builderJobs);}
     public int selectedBuilderJob(){return selectedBuilderJob;}
     public boolean builderIgnorePlants(){return builderIgnorePlants;}
     public Map<String,String> builderMaterialRules(){return Map.copyOf(builderMaterialRules);}
@@ -667,6 +667,10 @@ public final class WorkerStationBlockEntity extends BlockEntity
         // batches the Planner's progress. Avoid two full block-entity
         // network updates for every single cobblestone placement.
         setChanged();
+    }
+    private void refreshSelectedBuilderJob(){
+        if(isBuilder()&&selectedBuilderJob>=0&&selectedBuilderJob<builderJobs.size())
+            builderJobs.set(selectedBuilderJob,snapshotBuilderJob());
     }
     private BuilderJob snapshotBuilderJob(){
         return new BuilderJob(builderFile,placedSchematicName,builderOrigin,
@@ -1076,6 +1080,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
      * ALL heights. This is not the same as a temporarily empty stage after
      * a support/access/material retry. A finished worker returns OnSite.
      */
+    public boolean builderStepFinished(int index){return index<builderCursor||builderFinishedSteps.contains(index);}
     public boolean builderZoneDone(java.util.List<Integer> fullZone){
         if(fullZone==null||fullZone.isEmpty())return true;
         for(int idx:fullZone)
@@ -1753,13 +1758,13 @@ public final class WorkerStationBlockEntity extends BlockEntity
      * notification interval; new claims share it.
      */
     private void syncBuilderClaim(){
-        if(isBuilder()&&selectedBuilderJob>=0&&selectedBuilderJob<builderJobs.size())
-            builderJobs.set(selectedBuilderJob,snapshotBuilderJob());
+        // Live progress is authoritative; snapshot only on publication/save.
         setChanged();
         long now=level==null?0:level.getGameTime();
         if(level!=null&&(builderProgressNotifyTick<0
                 ||now-builderProgressNotifyTick>=20)){
             builderProgressNotifyTick=now;
+            refreshSelectedBuilderJob();
             BlockState state=getBlockState();
             level.sendBlockUpdated(worldPosition,state,state,3);
         }
@@ -2140,13 +2145,12 @@ public final class WorkerStationBlockEntity extends BlockEntity
         // huge job/staging inventory to the client at most once a second.
         // Multiple independent Builders can now place without taking
         // turns serializing the entire Planner on each worker's tick.
-        if(selectedBuilderJob>=0&&selectedBuilderJob<builderJobs.size())
-            builderJobs.set(selectedBuilderJob,snapshotBuilderJob());
         setChanged();
         long now=level==null?0:level.getGameTime();
         if(activeOrder==null||builderProgressNotifyTick<0
                 ||now-builderProgressNotifyTick>=20){
             builderProgressNotifyTick=now;
+            refreshSelectedBuilderJob();
             if(level!=null){
                 BlockState block=getBlockState();
                 level.sendBlockUpdated(worldPosition,block,block,3);
@@ -2372,7 +2376,12 @@ public final class WorkerStationBlockEntity extends BlockEntity
     }
     public void setProblem(String reason) {
         String next=reason==null?"":reason;
-        if (!next.equals(problem)) { problem=next; sync(); }
+        if (!next.equals(problem)) {
+            problem=next;
+            // Eight workers can report different transient problems in one tick.
+            // Keep the current diagnostic, but batch expensive client snapshots.
+            if(isBuilder()&&activeOrder!=null)syncBuilderClaim();else sync();
+        }
     }
     public boolean beginOrder(UUID actor,UUID newOrder) {
         if (!canConfigure(actor) || newOrder==null || activeOrder!=null || phase==WorkerPhase.PAUSED)
@@ -2546,6 +2555,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         return required.copy();
     }
     @Override protected void saveAdditional(ValueOutput out){
+        refreshSelectedBuilderJob(); // save exact live ledger even between UI updates
         super.saveAdditional(out);
         if(owner!=null)out.putString("owner",owner.toString());
         if(activeOrder!=null)out.putString("active_order",activeOrder.toString());

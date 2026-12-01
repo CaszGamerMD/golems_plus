@@ -289,11 +289,31 @@ public final class BuilderHandFullGameTest {
             int[] best={0},bestLedger={0},lastClear={0};
             long[] lastProgress={started},lastConstructionTick={h.getTick()};
             final long stallNanos=300_000_000_000L;
+            long[] lastHistogram={-120000},peakHeap={0};
             System.out.println("[HAND FULL START] workers="+WORKERS+" expected="+expected.size()
                     +" sourceLayers=57..272 steps="+finalPlan.steps().size());
             h.startSequence().thenExecuteFor(100000000,()->{
                 long tick=h.getTick(),now=System.nanoTime(),elapsed=(now-started)/1_000_000;
                 boolean slow=watchdog.update(tick,now);
+                if(tick%5000==0){
+                    var heap=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+                    long used=heap.getUsed()/1048576L;
+                    peakHeap[0]=Math.max(peakHeap[0],used);
+                    System.out.println("[HAND HEAP] tick="+tick+" ledger="+table.builderWorkDone()
+                            +" usedMiB="+used+" committedMiB="+heap.getCommitted()/1048576L
+                            +" maxMiB="+heap.getMax()/1048576L+" sampledPeakMiB="+peakHeap[0]);
+                    if(used>=2560&&elapsed-lastHistogram[0]>=120000){
+                        lastHistogram[0]=elapsed;
+                        try{
+                            var mbs=java.lang.management.ManagementFactory.getPlatformMBeanServer();
+                            var name=new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand");
+                            String histogram=(String)mbs.invoke(name,"gcClassHistogram",
+                                    new Object[]{new String[0]},new String[]{"[Ljava.lang.String;"});
+                            System.out.println("[HAND HEAP LIVE HISTOGRAM] "+histogram.lines().limit(32).collect(java.util.stream.Collectors.joining("\n")));
+                            System.out.println("[HAND HEAP AFTER GC] usedMiB="+java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed()/1048576L);
+                        }catch(Exception ex){System.out.println("[HAND HEAP HISTOGRAM UNAVAILABLE] "+ex);}
+                    }
+                }
                 // Cheap ledger/clear checks every tick; expensive world audit stays sampled.
                 int ledger=table.builderWorkDone(),clearing=table.builderClearCursor();
                 if(ledger>bestLedger[0]||clearing>lastClear[0]){

@@ -12,6 +12,7 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderCrewRecovery.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlightProgress.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlanner.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderMaterialNetwork.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlanIdentityCache.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSpatialIndex.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderHopperMarkers.java'
@@ -46,8 +47,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
-      - name: Configure profiler output
-        run: echo "HAND_PROFILE_PATH=$RUNNER_TEMP/hand-server.jfr" >> "$GITHUB_ENV"
+      - name: Configure profiler output and fixed heap
+        run: |
+          echo "HAND_PROFILE_PATH=$RUNNER_TEMP/hand-server.jfr" >> "$GITHUB_ENV"
+          printf '\n' >> build.gradle
+          echo 'tasks.named("runGameTest", JavaExec) { maxHeapSize = "4g" }' >> build.gradle
       - name: Verify budgeted layer rollover
         shell: bash
         run: |

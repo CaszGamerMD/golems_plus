@@ -365,10 +365,10 @@ public final class BuilderConstructionPlanner {
         // world coordinates after moving or rotating its placement.
         return schematicStates.get(steps,new SchematicTransform(rotation,mirror),()->{
             var expected=new BuilderSpatialIndex.Builder<BlockState>(steps.size());
+            var palette=new java.util.HashMap<String,BuilderBlockResolver.Resolved>();
             for(var cell:steps){
                 if(cell.ignorePlant())continue;
-                var state=BuilderBlockResolver.resolve(
-                        cell.encodedState(),rotation,mirror);
+                var state=palette.computeIfAbsent(cell.encodedState(),encoded->BuilderBlockResolver.resolve(encoded,rotation,mirror));
                 if(state!=null)expected.put(
                         new BlockPos(cell.x(),cell.y(),cell.z()),state.state());
                 // The secondary half is NOT another Builder claim, but it
@@ -377,8 +377,7 @@ public final class BuilderConstructionPlanner {
                 // ranking neighboring work on the current layer.
                 if(cell.companion()!=null){
                     var partner=cell.companion();
-                    var resolved=BuilderBlockResolver.resolve(
-                            partner.encodedState(),rotation,mirror);
+                    var resolved=palette.computeIfAbsent(partner.encodedState(),encoded->BuilderBlockResolver.resolve(encoded,rotation,mirror));
                     if(resolved!=null)expected.put(
                             BuilderMultiblock.position(partner),
                             resolved.state());
@@ -411,7 +410,7 @@ public final class BuilderConstructionPlanner {
         for(int idx:zone){
             if(idx<0||idx>=steps.size()
                     ||table.builderSchedulingLayer(steps,idx)!=layer
-                    ||table.builderZoneDone(List.of(idx)))continue;
+                    ||table.builderStepFinished(idx))continue;
             pending++;
             if(examples.size()>=4)continue;
             var step=steps.get(idx);
@@ -465,7 +464,7 @@ public final class BuilderConstructionPlanner {
         int y=table.builderActiveLayer(steps);
         for(int idx:zone){
             if(idx<0||idx>=steps.size()||table.builderSchedulingLayer(steps,idx)!=y
-                    ||table.builderZoneDone(List.of(idx))
+                    ||table.builderStepFinished(idx)
                     ||steps.get(idx).ignorePlant())continue;
             var step=steps.get(idx);
             BlockPos target=new BlockPos(step.x(),step.y(),step.z());

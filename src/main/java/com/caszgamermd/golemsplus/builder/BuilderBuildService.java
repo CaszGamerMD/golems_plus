@@ -265,12 +265,26 @@ public final class BuilderBuildService {
     /** Shared per-station handoff board: a failed cell is offered to a
      * different crew member before its previous owner can try again. */
     private record Handoff(UUID failedWorker,long until,String reason){}
-    private static final Map<WorkerStationBlockEntity,Map<Integer,Handoff>>
+    private static final Map<WorkerStationBlockEntity,it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<Handoff>>
             handoffBoard=new WeakHashMap<>();
     private static void publishHandoff(WorkerStationBlockEntity table,
             UUID worker,int index,long now,String reason){
-        handoffBoard.computeIfAbsent(table,k->new java.util.HashMap<>())
+        pruneHandoffs(table,now);
+        handoffBoard.computeIfAbsent(table,k->new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>())
                 .put(index,new Handoff(worker,now+1200,reason));
+    }
+    private static final Map<WorkerStationBlockEntity,Long> handoffCleanupTick=new WeakHashMap<>();
+    private static final Map<WorkerStationBlockEntity,UUID> handoffJobs=new WeakHashMap<>();
+    private static void pruneHandoffs(WorkerStationBlockEntity table,long now){
+        if(!java.util.Objects.equals(handoffJobs.get(table),table.activeOrder())){
+            // The first handoff on a new job is scoped at publish time.
+            handoffBoard.remove(table);handoffJobs.put(table,table.activeOrder());
+        }
+        if(now-handoffCleanupTick.getOrDefault(table,-100L)<100)return;
+        handoffCleanupTick.put(table,now);
+        var board=handoffBoard.get(table);
+        if(board!=null)board.int2ObjectEntrySet().removeIf(e->
+                e.getValue().until()<=now||table.builderStepFinished(e.getIntKey()));
     }
     /** A stationary worker on an unreachable supply route must release
      * its placement so an available teammate can collect the material. */
@@ -762,14 +776,14 @@ public final class BuilderBuildService {
         boolean pending=false;
         for(int idx:zone)
             if(idx>=0&&idx<steps.size()&&steps.get(idx).y()>=layer
-                    &&!table.builderZoneDone(List.of(idx))){pending=true;break;}
+                    &&!table.builderStepFinished(idx)){pending=true;break;}
         if(!pending)return false;
         // Check the whole crew's current layer, not only this worker's
         // zone, so a waiting worker cannot occupy a teammate's target.
         for(int idx:table.builderLayerIndices(steps,table.builderActiveLayer(steps))){
             var step=steps.get(idx);
             if(table.builderSchedulingLayer(steps,idx)!=layer||step.ignorePlant()
-                    ||table.builderZoneDone(List.of(idx)))continue;
+                    ||table.builderStepFinished(idx))continue;
             BlockPos target=new BlockPos(step.x(),step.y(),step.z());
             // Waiting beside a future cap is NOT a placement attempt:
             // the .8m arm-clearance margin applies to the Builder doing
@@ -1576,7 +1590,7 @@ public final class BuilderBuildService {
             for(int idx:zone)
                 if(idx>=0&&idx<plan.steps().size()
                         &&table.builderStepInActivePhase(plan.steps(),idx)
-                        &&!table.builderZoneDone(List.of(idx))){
+                        &&!table.builderStepFinished(idx)){
                     ownLayerClear=false;break;
                 }
             // A worker that has cleared its own current layer must
@@ -1637,11 +1651,13 @@ public final class BuilderBuildService {
             // Keep the previously failing worker from immediately
             // reclaiming the same cell while another Builder is available.
             long selectionTick=level.getGameTime();
+            pruneHandoffs(table,selectionTick);
             if(index>=0&&reservedForTeammate(table,worker.getUUID(),index,selectionTick))
                 index=-1;
             var handoffCandidates=new java.util.ArrayList<Integer>();
             for(int candidate:zone)
-                if(!reservedForTeammate(table,worker.getUUID(),candidate,selectionTick)
+                if(!table.builderStepFinished(candidate)
+                        &&!reservedForTeammate(table,worker.getUUID(),candidate,selectionTick)
                         &&!table.builderStepClaimedByOther(worker.getUUID(),candidate))
                     handoffCandidates.add(candidate);
             zone=handoffCandidates;

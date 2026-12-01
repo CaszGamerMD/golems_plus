@@ -12,8 +12,9 @@ final class BuilderMaterialNetwork {
     private record Offer(UUID donor,Item item,long until){}
     private static final class State {
         UUID job;
-        final Map<Integer,Offer> offers=new HashMap<>();
-        final Map<Integer,Long> retryAfter=new HashMap<>();
+        final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<Offer> offers=new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+        final it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap retryAfter=new it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap();
+        long nextPrune;
         final Map<UUID,Long> nextOfferProbe=new HashMap<>();
         final Set<UUID> recall=new HashSet<>();
         Set<Item> needs=Set.of();
@@ -26,7 +27,7 @@ final class BuilderMaterialNetwork {
         if(!Objects.equals(s.job,table.activeOrder())){
             s.job=table.activeOrder();s.offers.clear();s.recall.clear();
             s.retryAfter.clear();s.nextOfferProbe.clear();
-            s.needs=Set.of();s.nextCheck=0;s.resupplied=false;
+            s.needs=Set.of();s.nextCheck=0;s.nextPrune=0;s.resupplied=false;
         }
         return s;
     }
@@ -54,6 +55,10 @@ final class BuilderMaterialNetwork {
     static List<Integer> offered(ServerLevel level,WorkerStationBlockEntity table,
             BuilderGolem worker,List<BuilderConstructionPlan.Step> steps){
         State s=state(table);var result=new ArrayList<Integer>();
+        long now=level.getGameTime();
+        if(now>=s.nextPrune){s.nextPrune=now+100;
+            s.retryAfter.int2LongEntrySet().removeIf(e->e.getLongValue()<=now||table.builderStepFinished(e.getIntKey()));
+        }
         for(int index:new ArrayList<>(s.offers.keySet())){
             Offer o=live(level,table,index);
             if(o!=null&&o.donor().equals(worker.getUUID())
