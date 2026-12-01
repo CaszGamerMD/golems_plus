@@ -21,6 +21,7 @@ public final class BuilderWaterNeighborhood {
         for(int i=0;i<steps.size();i++){
             var step=steps.get(i);
             if(step.ignorePlant()||BuilderWaterPass.isWaterStep(step.encodedState())
+                    ||BuilderWaterPass.livingWetCoral(step.encodedState())
                     ||BuilderDeferredState.verification(step.encodedState()))continue;
             dry.put(new BlockPos(step.x(),step.y(),step.z()),new DryCell(i,step.encodedState()));
             if(step.companion()!=null){
@@ -32,7 +33,8 @@ public final class BuilderWaterNeighborhood {
         for(var step:steps)requirements.add(releasesWater(step)?neighbors(step):List.of());
     }
     public static boolean releasesWater(BuilderConstructionPlan.Step step){
-        return !step.ignorePlant()&&BuilderWaterPass.isWaterStep(step.encodedState())
+        return !step.ignorePlant()&&(BuilderWaterPass.isWaterStep(step.encodedState())
+                ||BuilderWaterPass.livingWetCoral(step.encodedState()))
                 &&!BuilderDeferredState.verification(step.encodedState());
     }
     private List<Neighbor> neighbors(BuilderConstructionPlan.Step step){

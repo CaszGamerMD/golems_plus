@@ -26,6 +26,9 @@ public final class BuilderVegetation {
         // Mangrove roots are structural, waterloggable building blocks,
         // not growing vegetation. Exempt both variants before generic filters.
         if(name.equals("minecraft:mangrove_roots")||name.equals("minecraft:muddy_mangrove_roots"))return false;
+        // Coral is an intentional aquatic decoration, not a farm crop.
+        if(name.startsWith("minecraft:")&&(path.endsWith("_coral")||path.endsWith("_coral_fan")
+                ||path.endsWith("_coral_wall_fan")||path.endsWith("_coral_block")))return false;
         if(block instanceof BushBlock)return true;
         return path.equals("azalea")||path.equals("flowering_azalea")
                 ||path.endsWith("_tulip")||path.equals("poppy")

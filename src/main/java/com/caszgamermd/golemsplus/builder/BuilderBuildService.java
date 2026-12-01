@@ -2222,6 +2222,20 @@ public final class BuilderBuildService {
                     return;
                 }
             }
+            // Living coral is placed in its final wet state, using a
+            // paid coral item and a real reusable water supply. Stage both
+            // together so fetching the bucket cannot evict the coral.
+            if(BuilderWaterPass.livingWetCoral(step.encodedState())){
+                var kit=BuilderSupplyInventory.loadRailKit(level,worker,table,state.item(),
+                        1,false,true,plan.steps());
+                if(kit!=BuilderSupplyInventory.LoadStatus.READY){
+                    activity.phase=Action.STAGE_MATERIALS;
+                    if(kit==BuilderSupplyInventory.LoadStatus.MOVING)
+                        watchSupplyTrip(level,worker,table,activity,index);
+                    else table.setProblem("Living coral needs its item and reusable water bucket at "+pos);
+                    return;
+                }
+            }
             // Every worker first visits actual staging storage, loads a
             // three-layer pouch, THEN walks to the construction site.
             // Never debit a remote chest while standing at the build.
@@ -3036,7 +3050,8 @@ public final class BuilderBuildService {
                 }
                 System.out.println("[BUILDER FLOW DISPLACED] index="+index+" pos="+pos);
             }
-            if(waterlog&&level.getBlockState(pos).getFluidState().isSource())
+            if((waterlog||BuilderWaterPass.livingWetCoral(step.encodedState()))
+                    &&level.getBlockState(pos).getFluidState().isSource())
                 level.scheduleTick(pos,net.minecraft.world.level.material.Fluids.WATER,5);
             // Only after spending the physical block item and placing
             // its neutral state may the Builder click its real controls.

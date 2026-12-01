@@ -10,6 +10,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BuilderFluidObstruction {
     private BuilderFluidObstruction(){}
     public static boolean displaceable(BlockState actual,BlockState desired){
+        // Wet coral replaces water atomically without a dry intermediate.
+        // It may not replace lava or an unrelated waterlogged solid.
+        if(BuilderWaterPass.livingWetCoral(desired))return actual.is(Blocks.WATER);
         return (actual.is(Blocks.WATER)||actual.is(Blocks.LAVA))
                 &&!desired.isAir()&&desired.getFluidState().isEmpty();
     }

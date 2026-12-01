@@ -89,7 +89,11 @@ public final class BuilderConstructionPlan {
                     ||ignorePlants&&BuilderVegetation.ignoreSchematicState(b.state());
             boolean waterlogged=!ignored&&BuilderWaterPass.isWaterlogged(b.state());
             // Preserve farmland intent in the indexed step; the resolver supplies dirt.
-            String dry=waterlogged?BuilderWaterPass.dryState(b.state()):b.state();
+            // Live coral needs water from its very first world update.
+            // Retain the ordinary two claim indices; the second simply
+            // verifies the already waterlogged host.
+            String dry=waterlogged&&!BuilderWaterPass.livingWetCoral(b.state())
+                    ?BuilderWaterPass.dryState(b.state()):b.state();
             boolean verifyPiston=pistonHead;
             boolean verifyFlow=BuilderDeferredState.flowing(dry);
             if(pistonBases.contains(BuilderMultiblock.cell(b)))dry=BuilderPistonWork.neutral(dry);

@@ -18,6 +18,23 @@ public final class BuilderWaterPass {
         return encoded!=null&&encoded.matches(
                 ".*(?:\\[|,)waterlogged=true(?:,|\\]).*");
     }
+    /** Living coral plants and fans must never be installed dry. Their
+     * original paid claim retains its index and the later bucket claim
+     * remains as a verification pass, not a second physical placement. */
+    public static boolean livingWetCoral(String encoded){
+        if(encoded==null||!isWaterlogged(encoded)||isWaterlogPass(encoded))return false;
+        String id=encoded.split("\\[",2)[0];
+        return id.startsWith("minecraft:")&&!id.startsWith("minecraft:dead_")
+                &&(id.endsWith("_coral")||id.endsWith("_coral_fan")||id.endsWith("_coral_wall_fan"));
+    }
+    public static boolean livingWetCoral(BlockState state){
+        var key=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        String id=key.toString();
+        return id.startsWith("minecraft:")&&!id.startsWith("minecraft:dead_")
+            &&(id.endsWith("_coral")||id.endsWith("_coral_fan")||id.endsWith("_coral_wall_fan"))
+            &&state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+            &&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);
+    }
     public static String dryState(String wet){
         return isWaterlogged(wet)?wet.replace("waterlogged=true","waterlogged=false"):wet;
     }

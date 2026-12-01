@@ -87,6 +87,53 @@ public final class BuilderHandFullGameTest {
                 ||e.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock)
                 &&BuilderPistonWork.adhesiveDisplacementMatches(level,e.pos(),e.state(),planned);
     }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=200,skyAccess=true)
+    public void livingCoralWallFanStartsWaterlogged(GameTestHelper h){
+        var level=h.getLevel();
+        var p=h.absolutePos(new BlockPos(5,4,5));
+        level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(p.getX()>>4,p.getZ()>>4),3);
+        String wet="minecraft:brain_coral_wall_fan[facing=north,waterlogged=true]";
+        var rotation=BuildSite.Rotation.NONE;
+        var mirror=BuildSite.Mirror.NONE;
+        var resolved=BuilderBlockResolver.resolve(wet,rotation,mirror);
+        var flow=BuilderBlockResolver.expectedState("minecraft:water[level=4]",rotation,mirror);
+        if(resolved==null||flow==null||BuilderVegetation.ignoreSchematicState(wet)
+                ||!BuilderWaterPass.livingWetCoral(wet)
+                ||!BuilderFluidObstruction.displaceable(flow,resolved.state())
+                ||BuilderFluidObstruction.displaceable(Blocks.LAVA.defaultBlockState(),resolved.state())){
+            h.fail("Coral must be a paid, wet decoration replaceable in water, not lava");return;
+        }
+        try{
+            var cells=java.util.List.of(new LitematicFileReader.Block(p.getX(),p.getY(),p.getZ(),wet),
+                new LitematicFileReader.Block(p.getX(),p.getY(),p.getZ()+1,"minecraft:stone"));
+            var plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
+                BuilderPlacementSnapshot.encode("Wet coral fixture",cells,List.of())),
+                BuilderPlacementSnapshot.worldSpaceSite(),true);
+            var steps=plan.steps().stream().filter(st->st.x()==p.getX()&&st.y()==p.getY()&&st.z()==p.getZ()).toList();
+            if(steps.size()!=2||!steps.getFirst().encodedState().equals(wet)
+                    ||!BuilderWaterPass.isWaterlogPass(steps.getLast().encodedState())
+                    ||steps.getFirst().requiredItem()==null
+                    ||!BuilderWaterNeighborhood.releasesWater(steps.getFirst())){
+                h.fail("Coral was split into a lethal dry step or skipped");return;
+            }
+        }catch(Exception e){h.fail("Coral plan creation failed: "+e);return;}
+        level.setBlock(p.south(),Blocks.STONE.defaultBlockState(),3);
+        level.setBlock(p,flow,2);
+        if(!BuilderMultiblock.place(level,p,resolved.state(),null,null,false,true).complete()
+                ||!level.getBlockState(p).equals(resolved.state())){
+            h.fail("Paid wet coral could not replace flowing water");return;
+        }
+        h.onEachTick(()->{
+            if(!level.getBlockState(p).equals(resolved.state())
+                    ||!level.getFluidState(p).isSource()){
+                h.fail("Coral died or lost source water at tick "+h.getTick());return;
+            }
+            if(h.getTick()>=120){
+                System.out.println("[HAND WET CORAL PASS] paid fan starts wet and survives natural updates");
+                h.succeed();
+            }
+        });
+    }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
     public void flowingLavaIsOptionalAndReplaceable(GameTestHelper h){
         var level=h.getLevel();
