@@ -25,6 +25,7 @@ public final class BuilderDroppedBlockRecovery {
         BlockPos stand;
         long since;
         long nextScan;
+        long nextRoute;
     }
     private static final Map<BuilderGolem,Task> tasks=new WeakHashMap<>();
     private static final Map<WorkerStationBlockEntity,Map<UUID,UUID>> claims=
@@ -103,12 +104,20 @@ public final class BuilderDroppedBlockRecovery {
                 release(worker,table,task);
                 return true;
             }
-            if(task.stand!=null)
-                WorkerNavigation.routeTo(level,worker,task.stand,.88);
+            if(task.stand!=null&&now>=task.nextRoute){
+                task.nextRoute=now+20;
+                if(!BuilderFlight.moving(worker)){
+                    BlockPos current=item.blockPosition();
+                    if(WorkerNavigation.canStandOn(level,worker,current))task.stand=current;
+                    WorkerNavigation.routeTo(level,worker,task.stand,.88);
+                }
+            }
             return true;
         }
         if(footprint==null||now<task.nextScan)return false;
         task.nextScan=now+60;
+        // One optional cleanup chase per active crew. Paid cargo deliveries
+        // above remain unconditional, including during pause/recall.
         // Entity queries do not generate new chunks. Stay within the
         // actual X/Z schematic outline plus a small dropped-item margin.
         AABB site=new AABB(footprint.minX()-2,level.getMinY(),
@@ -116,20 +125,30 @@ public final class BuilderDroppedBlockRecovery {
                 level.getMaxY()+1,footprint.maxZ()+3);
         Map<UUID,UUID> reserved=claims.computeIfAbsent(table,k->new HashMap<>());
         Map<UUID,Long> suppressed=ignored.computeIfAbsent(table,k->new HashMap<>());
+        suppressed.values().removeIf(until->until<=now);
+        // Expire stale ownership if a worker was removed without suspending.
+        reserved.entrySet().removeIf(entry->tasks.entrySet().stream().noneMatch(
+                e->e.getKey().isAlive()&&e.getKey().getUUID().equals(entry.getValue())
+                        &&e.getValue().target!=null&&e.getValue().target.isAlive()
+                        &&e.getValue().target.getUUID().equals(entry.getKey())));
+        if(table.activeOrder()!=null&&!reserved.isEmpty())return false;
         List<ItemEntity> candidates=level.getEntitiesOfClass(ItemEntity.class,
                 site,entity->entity.isAlive()
                         &&entity.getItem().getItem() instanceof BlockItem
                         &&!reserved.containsKey(entity.getUUID())
                         &&suppressed.getOrDefault(entity.getUUID(),0L)<=now);
         candidates.sort(Comparator.comparingDouble(worker::distanceToSqr));
-        for(int i=0;i<Math.min(12,candidates.size());i++){
+        for(int i=0;i<Math.min(3,candidates.size());i++){
             ItemEntity item=candidates.get(i);
             if(!BuilderSupplyInventory.storeDebris(table,
                     List.of(item.getItem()),false))continue;
             BlockPos stand=item.blockPosition();
-            if(!WorkerNavigation.canStandOn(level,worker,stand))continue;
-            if(!WorkerNavigation.routeTo(level,worker,stand,.88))continue;
-            task.target=item;task.stand=stand;task.since=now;
+            if(!WorkerNavigation.canStandOn(level,worker,stand)
+                    ||!WorkerNavigation.routeTo(level,worker,stand,.88)){
+                suppressed.put(item.getUUID(),now+100);
+                continue;
+            }
+            task.target=item;task.stand=stand;task.since=now;task.nextRoute=now+20;
             reserved.put(item.getUUID(),worker.getUUID());
             return true;
         }

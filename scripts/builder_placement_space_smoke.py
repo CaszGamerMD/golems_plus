@@ -51,8 +51,12 @@ assert "Blocks.WATER.defaultBlockState()" in build
 assert "BlockState verified=level.getBlockState(pos);" in build
 assert "if(!BuilderPlacementState.matches(verified,state.state(),step.encodedState())" in build
 verify=build.index("BlockState verified=level.getBlockState(pos);",placed)
-assert verify < build.index("table.recordBuilderPlacement(step.requiredItem());",verify)
-assert "return;" in build[verify:build.index("table.recordBuilderPlacement(step.requiredItem());",verify)]
+# The wet-coral recovery transaction pays the original finishing claim.
+ledger=build.index("table.recordBuilderPlacement(repairingCoral?claimedStep.requiredItem():step.requiredItem());",verify)
+complete=build.index("table.completeBuilderStep(worker.getUUID(),index);",ledger)
+assert verify < ledger < complete
+assert "table.waitForBuilderSupport(" in build[verify:ledger]
+assert "return;" in build[verify:ledger]
 # The whole rail kit must be ready before placement, and staging
 # a full pouch must exchange real stock without discarding the rail.
 assert "BuilderSupplyInventory.loadRailKit(" in build

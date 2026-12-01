@@ -26,6 +26,9 @@ public final class BuilderFlight {
         Vec3 lastExit;
     }
     private static final Map<BuilderGolem,SupplyRoute> supplyRoutes=new WeakHashMap<>();
+    private record FailedSegment(Vec3 from,Vec3 to){}
+    // Negative results only; successful movement is always checked live.
+    private static final Map<BuilderGolem,Map<FailedSegment,Long>> failedCreativeRoutes=new WeakHashMap<>();
 
     private static final class Flight {
         List<Vec3> path = List.of();
@@ -135,6 +138,11 @@ public final class BuilderFlight {
     /** A diagonal is checked in short swept segments rather than treating the
      * entire diagonal's enclosing rectangle as solid. */
     private static boolean airSegment(ServerLevel level, BuilderGolem worker, Vec3 a, Vec3 b) {
+        // Along a single axis the enclosing box is exactly the swept body.
+        // One full collision/lava sweep is equivalent to the union of the
+        // half-block sweeps, avoiding hundreds of duplicate shape queries.
+        int changingAxes=(a.x==b.x?0:1)+(a.y==b.y?0:1)+(a.z==b.z?0:1);
+        if(changingAxes<=1)return sweep(level,worker,a,b);
         int steps=Math.max(1,(int)Math.ceil(a.distanceTo(b)/.5));
         Vec3 prev=a;
         for(int i=1;i<=steps;i++) {
@@ -145,6 +153,22 @@ public final class BuilderFlight {
         return true;
     }
     private static List<Vec3> simpleCreativePath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to) {
+        long now=level.getGameTime();
+        var cache=failedCreativeRoutes.computeIfAbsent(worker,k->new LinkedHashMap<>());
+        var key=new FailedSegment(from,to);
+        Long failedUntil=cache.get(key);
+        if(failedUntil!=null&&now<failedUntil)return List.of();
+        if(failedUntil!=null)cache.remove(key);
+        var route=probeSimpleCreativePath(level,worker,from,to);
+        if(route.isEmpty()){
+            // World construction changes frequently: retry after one second.
+            // Never retain a stale positive route or bypass live collision checks.
+            if(cache.size()>=128)cache.remove(cache.keySet().iterator().next());
+            cache.put(key,now+20);
+        }
+        return route;
+    }
+    private static List<Vec3> probeSimpleCreativePath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to) {
         if(airSegment(level,worker,from,to))return List.of(to);
         // Try direct vertical or horizontal bends, then bounded over/under
         // and side detours. Never teleport or fly through a solid block.
@@ -552,7 +576,9 @@ public final class BuilderFlight {
         // Prefer a point above the chest; vertical approach avoids its side walls.
         Vec3 from=worker.position();
         destinations.sort(Comparator.comparingDouble(at->from.distanceToSqr(at)));
-        for(Vec3 at:destinations){
+        int directBudget=Math.min(6,destinations.size());
+        for(int i=0;i<directBudget;i++){
+            Vec3 at=destinations.get(Math.floorMod(state.failures*6+i,destinations.size()));
             if(recentlyFailed(worker,at,now))continue;
             var route=simpleCreativePath(level,worker,from,at);
             if(!route.isEmpty()&&commitRoute(level,worker,BlockPos.containing(at),at,route)){state.retryAt=0;return true;}
@@ -574,13 +600,17 @@ public final class BuilderFlight {
             exits.sort(Comparator.comparingDouble(at->from.distanceToSqr(at)+.15*at.distanceToSqr(destinations.getFirst())));
             // A usable exit must also have a proven onward route. Prefer
             // a straight descent over the chest from the open air plane.
-            int probes=0;
-            for(Vec3 exit:exits){
-                if(++probes>40)break;
+            // Rotate the bounded retry window so a hard enclosure cannot
+            // run forty expensive exterior searches in one server tick.
+            int exitBudget=Math.min(6,exits.size());
+            for(int i=0;i<exitBudget;i++){
+                Vec3 exit=exits.get(Math.floorMod(state.failures*6+i,exits.size()));
                 if(recentlyFailed(worker,exit,now))continue;
                 List<Vec3> escape=simpleCreativePath(level,worker,from,exit);
                 if(escape.isEmpty())continue;
-                for(Vec3 at:destinations.subList(0,Math.min(12,destinations.size()))){
+                int onwardBudget=Math.min(4,destinations.size());
+                for(int i2=0;i2<onwardBudget;i2++){
+                    Vec3 at=destinations.get(Math.floorMod(state.failures*4+i2,destinations.size()));
                     if(recentlyFailed(worker,at,now))continue;
                     List<Vec3> onward=simpleCreativePath(level,worker,exit,at);
                     if(onward.isEmpty())continue;
