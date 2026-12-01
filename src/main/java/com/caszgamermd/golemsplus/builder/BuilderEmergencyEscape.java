@@ -39,9 +39,18 @@ final class BuilderEmergencyEscape {
             ||s.is(Blocks.DEEPSLATE_BRICKS)||s.is(Blocks.DEEPSLATE_TILES)
             ||s.is(Blocks.BRICKS)||s.is(Blocks.ANDESITE)||s.is(Blocks.DIORITE)||s.is(Blocks.GRANITE)
             ||s.is(Blocks.POLISHED_ANDESITE)||s.is(Blocks.POLISHED_DIORITE)||s.is(Blocks.POLISHED_GRANITE)
-            ||s.is(Blocks.WHITE_CONCRETE)||s.is(Blocks.BLACK_CONCRETE)||s.is(Blocks.GRAY_CONCRETE)
-            ||s.is(Blocks.LIGHT_GRAY_CONCRETE)||s.is(Blocks.GREEN_CONCRETE)
-            ||s.is(Blocks.RED_CONCRETE)||s.is(Blocks.BLUE_CONCRETE)||s.is(Blocks.YELLOW_CONCRETE);
+            ||isVanillaConcrete(s);
+    }
+    private static boolean isVanillaConcrete(BlockState state){
+        String id=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        return id.equals("minecraft:white_concrete")||id.equals("minecraft:orange_concrete")
+            ||id.equals("minecraft:magenta_concrete")||id.equals("minecraft:light_blue_concrete")
+            ||id.equals("minecraft:yellow_concrete")||id.equals("minecraft:lime_concrete")
+            ||id.equals("minecraft:pink_concrete")||id.equals("minecraft:gray_concrete")
+            ||id.equals("minecraft:light_gray_concrete")||id.equals("minecraft:cyan_concrete")
+            ||id.equals("minecraft:purple_concrete")||id.equals("minecraft:blue_concrete")
+            ||id.equals("minecraft:brown_concrete")||id.equals("minecraft:green_concrete")
+            ||id.equals("minecraft:red_concrete")||id.equals("minecraft:black_concrete");
     }
     static boolean safeToBorrow(ServerLevel level,BlockPos cell){
         if(!level.hasChunkAt(cell)||!inert(level.getBlockState(cell)))return false;
