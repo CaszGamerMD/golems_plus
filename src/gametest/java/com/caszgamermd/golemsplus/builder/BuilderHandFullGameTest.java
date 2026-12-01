@@ -157,6 +157,13 @@ public final class BuilderHandFullGameTest {
         }catch(Exception e){h.fail("Coral plan creation failed: "+e);return;}
         level.setBlock(p.south(),Blocks.STONE.defaultBlockState(),3);
         level.setBlock(p,flow,2);
+        var finishing=new BuilderConstructionPlan.Step(p.getX(),p.getY(),p.getZ(),
+                BuilderWaterPass.waterlog(wet),BuilderWaterPass.WATER_BUCKET);
+        var replacement=BuilderWaterPass.coralAction(level,p,finishing,rotation,mirror);
+        if(replacement==finishing||!replacement.encodedState().equals(wet)
+                ||replacement.requiredItem().equals(BuilderWaterPass.WATER_BUCKET)){
+            h.fail("Missing wet coral must become a fresh paid coral placement");return;
+        }
         if(!BuilderMultiblock.place(level,p,resolved.state(),null,null,false,true).complete()
                 ||!level.getBlockState(p).equals(resolved.state())){
             h.fail("Paid wet coral could not replace flowing water");return;
@@ -600,6 +607,28 @@ public final class BuilderHandFullGameTest {
                             +" completedThroughSourceLayer="+(57+highestComplete)+" highestTouchedSourceLayer="+(57+highestTouched)
                             +" layers="+java.util.Arrays.toString(layerCorrect)+" targets="+java.util.Arrays.toString(perLayer)
                             +" effectiveTPS="+(elapsed>0?tick*1000.0/elapsed:0)+" recentTPS="+watchdog.recentTps()+" lowTpsMs="+watchdog.lowMillis(now)+" ledger="+ledger+" idleMs="+((now-lastProgress[0])/1_000_000)+" problem="+table.problem());
+                    // Report the exact persistent frontier rather than
+                    // the last status message, which may be stale after
+                    // all workers have returned to the depot.
+                    int active=table.builderActiveStepIndex(finalPlan.steps());
+                    int activeY=table.builderActiveLayer(finalPlan.steps());
+                    System.out.println("[HAND ACTIVE FRONTIER] index="+active+" schedulingY="+activeY);
+                    int frontierSamples=0;
+                    for(int pending:table.builderLayerIndices(finalPlan.steps(),activeY)){
+                        if(table.builderStepFinished(pending)||frontierSamples++>=40)continue;
+                        var task=finalPlan.steps().get(pending);
+                        var pos=new BlockPos(task.x(),task.y(),task.z());
+                        var wanted=BuilderBlockResolver.resolve(task.encodedState(),site.rotation(),site.mirror());
+                        System.out.println("[HAND ACTIVE PENDING] index="+pending+" pos="+pos
+                                +" state="+task.encodedState()+" actual="+level.getBlockState(pos)
+                                +" phaseReady="+table.builderStepInActivePhase(finalPlan.steps(),pending)
+                                +" claimReady="+table.builderStepReadyForClaim(pending)
+                                +" support="+(wanted!=null&&wanted.state().canSurvive(level,pos))
+                                +" waterLedger="+table.builderWaterNeighborsReady(finalPlan.steps(),task)
+                                +" waterPhysical="+table.builderWaterNeighborsPresent(finalPlan.steps(),task)
+                                +" around="+java.util.Arrays.stream(net.minecraft.core.Direction.values())
+                                    .map(dir->dir+":"+level.getBlockState(pos.relative(dir))).toList());
+                    }
                     var missing=new java.util.TreeMap<String,Integer>();int samples=0;
                     // Index once, at the terminal audit only; no extra
                     // neighborhood scans during the normal build tick.

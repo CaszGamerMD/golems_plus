@@ -1300,7 +1300,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
         if(acceptValidBuilderSkip(steps,index,true))return true;
         var step=steps.get(index);String state=step.encodedState();
         if(step.ignorePlant()||step.companion()!=null||com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(state))return false;
-        boolean leaf=state.contains("rail[")||state.startsWith("minecraft:glow_lichen[")
+        boolean leaf=com.caszgamermd.golemsplus.builder.BuilderWaterPass.livingWetCoral(state)
+                ||state.contains("rail[")||state.startsWith("minecraft:glow_lichen[")
                 ||state.startsWith("minecraft:hopper[")
                 ||state.contains("pressure_plate[")||state.startsWith("minecraft:lever[")||state.contains("_button[");
         if(!leaf)return false;
@@ -1384,6 +1385,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         if(step.ignorePlant()||step.companion()!=null)return false;
         String state=step.encodedState();
         return com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(state)
+                ||com.caszgamermd.golemsplus.builder.BuilderWaterPass.livingWetCoral(state)
                 ||com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(state)
                 ||state.startsWith("minecraft:scaffolding[")||state.contains("rail[")
                 ||state.startsWith("minecraft:hopper[")

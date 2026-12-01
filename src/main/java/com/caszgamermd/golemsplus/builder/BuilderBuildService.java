@@ -1888,7 +1888,14 @@ public final class BuilderBuildService {
                     effectiveStep=effective;
                 }
             }
+            // A missing coral host must be rebuilt wet by its finishing
+            // claim, rather than wait forever on an already-paid dry index.
+            effectiveStep=BuilderWaterPass.coralAction(level,column,effectiveStep,
+                    BuildSite.Rotation.values()[table.builderRotation()/90],
+                    BuildSite.Mirror.values()[table.builderMirror()]);
             final var step=effectiveStep;
+            final boolean repairingCoral=step!=claimedStep
+                    &&BuilderWaterPass.livingWetCoral(step.encodedState());
             // The effective bubble repair may target a lower cell than
             // its claim. Check that cell's own local prerequisites too.
             if(BuilderWaterNeighborhood.releasesWater(step)
@@ -1897,7 +1904,7 @@ public final class BuilderBuildService {
                 table.setProblem("Water waiting for planned adjacent blocks at "+new BlockPos(step.x(),step.y(),step.z()));
                 return;
             }
-            final boolean repairingBubbleBase=step!=claimedStep;
+            final boolean repairingBubbleBase=step!=claimedStep&&!repairingCoral;
             final BlockPos pos=new BlockPos(step.x(),step.y(),step.z());
             var state=BuilderBlockResolver.resolve(step.encodedState(),
                     BuildSite.Rotation.values()[table.builderRotation()/90],
@@ -3107,7 +3114,12 @@ public final class BuilderBuildService {
                 activity.notePhysicalPlacement();
                 return;
             }
-            table.recordBuilderPlacement(step.requiredItem());
+            // The original water-finishing claim is what the saved
+            // material ledger owns. The replacement coral was physically
+            // consumed above, not silently charged to another claim.
+            if(repairingCoral)
+                System.out.println("[BUILDER CORAL REBUILT] index="+index+" pos="+pos+" state="+verified);
+            table.recordBuilderPlacement(repairingCoral?claimedStep.requiredItem():step.requiredItem());
             table.completeBuilderStep(worker.getUUID(),index);
             BuilderConstructionPlanner.noteCompleted(worker,pos);
             activity.notePhysicalPlacement();

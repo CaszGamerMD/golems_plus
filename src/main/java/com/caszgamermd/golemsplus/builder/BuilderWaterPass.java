@@ -35,6 +35,21 @@ public final class BuilderWaterPass {
             &&state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
             &&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);
     }
+    /** A finishing claim can outlive its original paid coral host.
+     * Rebuild only in air or plain water and consume a fresh coral item.
+     * Keep the original scheduler/ledger index; no free host creation. */
+    static BuilderConstructionPlan.Step coralAction(Level world,BlockPos pos,
+            BuilderConstructionPlan.Step step,BuildSite.Rotation rotation,BuildSite.Mirror mirror){
+        if(!isWaterlogPass(step.encodedState()))return step;
+        String wet=originalState(step.encodedState());
+        if(!livingWetCoral(wet)||!world.hasChunkAt(pos))return step;
+        BlockState actual=world.getBlockState(pos);
+        if(!actual.isAir()&&!actual.is(Blocks.WATER))return step;
+        var resolved=BuilderBlockResolver.resolve(wet,rotation,mirror);
+        if(resolved==null)return step;
+        String item=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(resolved.item()).toString();
+        return new BuilderConstructionPlan.Step(step.x(),step.y(),step.z(),wet,item);
+    }
     public static String dryState(String wet){
         return isWaterlogged(wet)?wet.replace("waterlogged=true","waterlogged=false"):wet;
     }

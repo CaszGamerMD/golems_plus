@@ -474,6 +474,24 @@ public final class BuilderConstructionPlanner {
                     BuildSite.Mirror.values()[table.builderMirror()]);
             if(state==null||!state.state().canSurvive(world,target))
                 continue;
+            if(BuilderFlight.creative(worker)){
+                var effective=BuilderWaterPass.coralAction(world,target,step,
+                        BuildSite.Rotation.values()[table.builderRotation()/90],
+                        BuildSite.Mirror.values()[table.builderMirror()]);
+                var resolved=BuilderBlockResolver.resolve(effective.encodedState(),
+                        BuildSite.Rotation.values()[table.builderRotation()/90],
+                        BuildSite.Mirror.values()[table.builderMirror()]);
+                if(resolved==null)continue;
+                boolean blocking=BuilderPlacementSpace.stepNeedsVacating(world,target,resolved.state(),
+                        BuilderWaterPass.isWaterlogPass(effective.encodedState()),worker);
+                return " | firstSupported #"+idx+" localXYZ="+target.subtract(table.builderOrigin()).toShortString()
+                        +" state="+step.encodedState()+" effective="+effective.encodedState()
+                        +" flightPose="+BuilderFlight.workPose(world,worker,target,blocking)
+                        +" flightAccess="+BuilderFlight.canAccessWork(world,worker,target,blocking)
+                        +" gate="+table.builderStepInActivePhase(steps,idx)
+                        +" claimReady="+table.builderStepReadyForClaim(idx)
+                        +" actual="+world.getBlockState(target);
+            }
             int feasible=0,feet=0,escapes=0,routes=0,probes=0;
             for(int dx=-WORK_STANCE_RADIUS;dx<=WORK_STANCE_RADIUS;dx++)
             for(int dz=-WORK_STANCE_RADIUS;dz<=WORK_STANCE_RADIUS;dz++)
@@ -651,9 +669,12 @@ public final class BuilderConstructionPlanner {
                     return new Choice(idx,null,false,true,examined);
                 continue;
             }
-            var step=BuilderWaterPass.bubbleAction(world,plannedTarget,plannedStep,builtSchematic);
-            if(step==null)continue;
-            boolean repairingBubbleBase=step!=plannedStep;
+            var bubbleStep=BuilderWaterPass.bubbleAction(world,plannedTarget,plannedStep,builtSchematic);
+            if(bubbleStep==null)continue;
+            boolean repairingBubbleBase=bubbleStep!=plannedStep;
+            var step=BuilderWaterPass.coralAction(world,plannedTarget,bubbleStep,
+                    BuildSite.Rotation.values()[table.builderRotation()/90],
+                    BuildSite.Mirror.values()[table.builderMirror()]);
             BlockPos target=new BlockPos(step.x(),step.y(),step.z());
             if(!world.hasChunkAt(target))continue;
             // Already matching cells and ignored plants are NO-OP work:
