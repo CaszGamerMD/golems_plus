@@ -183,6 +183,24 @@ public final class BuilderBuildService {
         if(!(level.getBlockEntity(worker.home()) instanceof WorkerStationBlockEntity table))return worker.blockPosition().getY();
         try{Cache plan=table.activeOrder()==null?cached.get(worker):cache(table,worker);int y=plan==null?worker.blockPosition().getY():table.builderActiveLayer(plan.steps());return y==Integer.MAX_VALUE?worker.blockPosition().getY():y;}catch(Exception e){return worker.blockPosition().getY();}
     }
+    static boolean mayBorrowCompletedCell(ServerLevel level,BuilderGolem worker,BlockPos cell){
+        if(!(level.getBlockEntity(worker.home()) instanceof WorkerStationBlockEntity table)
+                ||table.activeOrder()==null||!worker.owner().equals(table.owner())
+                ||!table.builderWorkerIds().contains(worker.getUUID()))return false;
+        try{
+            Cache plan=cache(table,worker);
+            BlockState desired=BuilderConstructionPlanner.schematicStates(plan.steps(),
+                BuildSite.Rotation.values()[table.builderRotation()/90],
+                BuildSite.Mirror.values()[table.builderMirror()]).get(cell);
+            if(desired==null||!desired.equals(level.getBlockState(cell)))return false;
+            for(int i=0;i<plan.steps().size();i++){
+                var step=plan.steps().get(i);
+                if(step.x()==cell.getX()&&step.y()==cell.getY()&&step.z()==cell.getZ()
+                        &&!step.ignorePlant()&&step.companion()==null&&table.builderStepFinished(i))return true;
+            }
+        }catch(Exception ignored){}
+        return false;
+    }
     /** East, south, west, north. Other-side order is shared by all crew,
      * but a different worker starts with a different perimeter approach.
      * In particular, never send all four workers back to the failed side.
@@ -1224,6 +1242,8 @@ public final class BuilderBuildService {
             table.setProblem("Unrecognized Builder Golem near workstation");
             return;
         }
+        // Do not let teammates close an emergency opening or replace the loan.
+        if(BuilderEmergencyEscape.active(worker)||BuilderEmergencyEscape.crewHolding(level,worker))return;
         // Crew-wide recovery precedes every individual travel/work state.
         if(table.activeOrder()!=null&&table.phase()!=WorkerPhase.PAUSED
                 &&table.phase()!=WorkerPhase.COMPLETE){

@@ -460,6 +460,10 @@ public final class BuilderFlight {
         worker.setPropellerSpinning(true);
         return true;
     }
+    static boolean emergencyRoute(ServerLevel level,BuilderGolem worker,Vec3 exit){
+        return creative(worker)&&!moving(worker)&&airSegment(level,worker,worker.position(),exit)
+                &&commitRoute(level,worker,BlockPos.containing(exit),exit,List.of(exit));
+    }
     /** Exact air coordinates are also valid work and transport destinations. */
     public static boolean canRouteExact(ServerLevel level,BuilderGolem worker,BlockPos target) {
         return target!=null&&!path(level,worker,worker.position(),feet(target),origin(worker)).isEmpty();
@@ -573,6 +577,7 @@ public final class BuilderFlight {
             }
         }
         state.failures++;state.retryAt=now+20;
+        if(state.failures>=3&&BuilderEmergencyEscape.afterFailedRoute(level,worker))return true;
         if(state.failures%5==1)System.out.println("[HAT SUPPLY RETRY] worker="+worker.getUUID()+" failures="+state.failures+" feet="+from+" depot="+depot+" candidates="+destinations.size()+" flight="+traceStatus(worker));
         return false;
     }
@@ -1224,7 +1229,8 @@ public final class BuilderFlight {
             var route=simpleCreativePath(level,worker,from,at);
             if(!route.isEmpty()&&commitRoute(level,worker,BlockPos.containing(at),at,route))return true;
         }
-        return requestRailWork(level,worker,target,null,true);
+        if(requestRailWork(level,worker,target,null,true))return true;
+        return BuilderEmergencyEscape.afterFailedRoute(level,worker);
     }
     static boolean reposition(ServerLevel level,BuilderGolem worker,BlockPos target){
         var candidates=new ArrayList<BlockPos>();

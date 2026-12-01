@@ -88,6 +88,47 @@ public final class BuilderHandFullGameTest {
                 &&BuilderPistonWork.adhesiveDisplacementMatches(level,e.pos(),e.state(),planned);
     }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
+    public void borrowsExactlyOneDryBlockAndRestoresIt(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos feet=h.absolutePos(new BlockPos(5,4,5)),roof=feet.above(2);
+        for(int dx=-3;dx<=3;dx++)for(int dy=-1;dy<=7;dy++)for(int dz=-3;dz<=3;dz++)
+            level.setBlock(feet.offset(dx,dy,dz),Blocks.AIR.defaultBlockState(),3);
+        var stone=Blocks.STONE.defaultBlockState();
+        level.setBlock(feet.below(),stone,3);
+        for(var dir:net.minecraft.core.Direction.Plane.HORIZONTAL)
+            for(int dy=0;dy<2;dy++)level.setBlock(feet.relative(dir).above(dy),stone,3);
+        level.setBlock(roof,stone,3);
+        var owner=h.makeMockServerPlayerInLevel();
+        owner.setPos(feet.getX()+5.5,feet.getY(),feet.getZ()+.5);
+        var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setPos(feet.getX()+.5,feet.getY(),feet.getZ()+.5);
+        worker.assign(feet.offset(4,0,0),owner.getUUID());
+        level.addFreshEntity(worker);
+        BlockPos hazard=roof.offset(2,0,0);
+        level.setBlock(hazard,Blocks.WATER.defaultBlockState(),2);
+        if(BuilderEmergencyEscape.safeToBorrow(level,roof)){h.fail("Borrow must reject nearby fluid");return;}
+        level.setBlock(hazard,Blocks.REDSTONE_BLOCK.defaultBlockState(),2);
+        if(BuilderEmergencyEscape.safeToBorrow(level,roof)){h.fail("Borrow must reject nearby redstone");return;}
+        level.setBlock(hazard,Blocks.AIR.defaultBlockState(),2);
+        if(!BuilderEmergencyEscape.tryBorrow(level,worker,owner,roof.getY(),roof::equals)
+                ||!level.getBlockState(roof).isAir()){
+            h.fail("Dry one-cell escape not started");return;
+        }
+        h.onEachTick(()->{
+            if(h.getTick()<35)return;
+            if(BuilderEmergencyEscape.active(worker)||!level.getBlockState(roof).equals(stone)
+                    ||worker.getY()<roof.getY()+1){
+                h.fail("One-block escape did not restore exact cell or reach outside");return;
+            }
+            for(var dir:net.minecraft.core.Direction.Plane.HORIZONTAL)
+                for(int dy=0;dy<2;dy++)if(!level.getBlockState(feet.relative(dir).above(dy)).equals(stone)){
+                    h.fail("Escape altered a second block");return;
+                }
+            System.out.println("[HAT ONE BLOCK ESCAPE PASS] fluid and redstone rejected, dry roof restored");
+            h.succeed();
+        });
+    }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
     public void pistonNeighborhoodIsDiagnosticOnly(GameTestHelper h){
         var level=h.getLevel();
         BlockPos target=h.absolutePos(new BlockPos(4,3,4));

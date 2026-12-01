@@ -308,7 +308,9 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         // resume that same Builder on the very next physical tick instead
         // of leaving an artificial 1-4-tick idle gap after each block.
         boolean followup=BuilderBuildService.takeFastFollowup(this);
-        if(((tickCount+getId())%5==0||followup)
+        boolean emergency=level() instanceof ServerLevel emergencyWorld
+                &&BuilderEmergencyEscape.tick(emergencyWorld,this);
+        if(!emergency&&((tickCount+getId())%5==0||followup)
                 &&level() instanceof ServerLevel server)
             BuilderBuildService.tick(server,this);
         if(BuilderTrace.enabled()&&level() instanceof ServerLevel server)
@@ -318,6 +320,7 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
     }
     @Override protected void addAdditionalSaveData(ValueOutput out){
         super.addAdditionalSaveData(out);
+        BuilderEmergencyEscape.save(this,out);
         com.caszgamermd.golemsplus.breakroom.GolemBreakService.saveRest(this,out);
         out.putBoolean("builder_propeller",propellerEnabled);
         out.store("builder_home",BlockPos.CODEC,home);
@@ -335,6 +338,7 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
     }
     @Override protected void readAdditionalSaveData(ValueInput in){
         super.readAdditionalSaveData(in);
+        BuilderEmergencyEscape.load(this,in);
         com.caszgamermd.golemsplus.breakroom.GolemBreakService.loadRest(this,in);
         // Vanilla persists custom names; migrate old generic names, but keep
         // names given by players with a name tag unchanged.
