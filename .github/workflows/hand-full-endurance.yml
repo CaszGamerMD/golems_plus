@@ -10,6 +10,12 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBuildService.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlight.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderEmergencyEscape.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderWaterPass.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFluidObstruction.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderWaterNeighborhood.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlacementState.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderDeferredState.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSiteClearance.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderCrewRecovery.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderFlightProgress.java'
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlanner.java'
@@ -78,7 +84,7 @@ jobs:
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
       - name: Verify watchdog, plan cache and packed coordinate index
-        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest' --tests '*BuilderHopperMarkersTest'
+        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest' --tests '*BuilderHopperMarkersTest' --tests '*BuilderWaterPassTest'
       - name: Build until full completion, stall or four-hour limit
         shell: bash
         run: |

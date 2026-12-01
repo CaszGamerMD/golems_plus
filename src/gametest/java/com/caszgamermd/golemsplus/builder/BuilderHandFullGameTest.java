@@ -88,6 +88,31 @@ public final class BuilderHandFullGameTest {
                 &&BuilderPistonWork.adhesiveDisplacementMatches(level,e.pos(),e.state(),planned);
     }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
+    public void flowingLavaIsOptionalAndReplaceable(GameTestHelper h){
+        var level=h.getLevel();
+        var p=h.absolutePos(new BlockPos(5,4,5));
+        var flow=BuilderBlockResolver.expectedState("minecraft:lava[level=6]",
+            BuildSite.Rotation.values()[0],BuildSite.Mirror.values()[0]);
+        var glass=BuilderBlockResolver.expectedState("minecraft:green_stained_glass",
+            BuildSite.Rotation.values()[0],BuildSite.Mirror.values()[0]);
+        var source=Blocks.LAVA.defaultBlockState();
+        if(flow==null||glass==null||flow.getFluidState().isSource()
+                ||!BuilderFluidObstruction.displaceable(flow,glass)
+                ||BuilderFluidObstruction.displaceable(source,glass)
+                ||BuilderFluidObstruction.displaceable(flow,Blocks.AIR.defaultBlockState())
+                ||!BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),flow)
+                ||BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),source)){
+            h.fail("Flowing lava exception must permit exact dry placement, not sources or air");return;
+        }
+        level.setBlock(p,flow,2);
+        var placed=BuilderMultiblock.place(level,p,glass,null,null,false,true);
+        if(!placed.complete()||!level.getBlockState(p).equals(glass)){
+            h.fail("Physical schematic glass could not displace flowing lava");return;
+        }
+        System.out.println("[HAND LAVA FLOW PASS] glass replaces flow, source stays protected");
+        h.succeed();
+    }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
     public void borrowsExactlyOneDryBlockAndRestoresIt(GameTestHelper h){
         var level=h.getLevel();
         BlockPos feet=h.absolutePos(new BlockPos(5,4,5)),roof=feet.above(2);

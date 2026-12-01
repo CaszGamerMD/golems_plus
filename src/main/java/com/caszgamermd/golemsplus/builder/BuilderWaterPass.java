@@ -31,6 +31,8 @@ public final class BuilderWaterPass {
     public static boolean isWaterStep(String encoded){
         return BuilderDeferredState.flowVerification(encoded)||isWaterlogPass(encoded)||"minecraft:water".equals(encoded)
                 ||encoded!=null&&encoded.startsWith("minecraft:water[")
+                ||"minecraft:lava".equals(encoded)
+                ||encoded!=null&&encoded.startsWith("minecraft:lava[")
                 ||isBubbleColumn(encoded);
     }
     public static boolean isBubbleColumn(String encoded){

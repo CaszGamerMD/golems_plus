@@ -151,6 +151,13 @@ public final class BuilderSiteClearance {
                 table.completeBuilderClear(worker.getUUID(),index,false);
                 continue;
             }
+            // Leave incidental flowing liquid for the paid placement itself.
+            // No preemptive draining, no source removal, and no clearing
+            // of a schematic air cell under this exception.
+            if(BuilderFluidObstruction.displaceable(existing,expected)){
+                table.completeBuilderClear(worker.getUUID(),index,false);
+                continue;
+            }
             BuilderChunkTickets.destination(world,worker,pos);
             boolean surfaceSnow=existing.is(Blocks.SNOW);
             if(!BuilderFlight.enabled(worker)&&!surfaceSnow&&pos.getY()-worker.getY()>2.5){

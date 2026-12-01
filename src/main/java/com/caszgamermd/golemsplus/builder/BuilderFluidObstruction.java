@@ -3,14 +3,13 @@ package com.caszgamermd.golemsplus.builder;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Replace incidental flowing water at an exact paid schematic target.
- * Never drain a source, bubble column, waterlogged host, lava or a
- * neighboring cell. The ordinary placement transaction and owner checks
+/** Replace incidental flowing water or lava at an exact paid schematic target.
+ * Never drain a source, bubble column, waterlogged host or a neighboring cell. The ordinary placement transaction and owner checks
  * remain responsible for actual world changes. */
 public final class BuilderFluidObstruction {
     private BuilderFluidObstruction(){}
     public static boolean displaceable(BlockState actual,BlockState desired){
-        return actual.is(Blocks.WATER)&&!actual.getFluidState().isSource()
+        return (actual.is(Blocks.WATER)||actual.is(Blocks.LAVA))&&!actual.getFluidState().isSource()
                 &&!desired.isAir()&&desired.getFluidState().isEmpty();
     }
     /** A source occupying an exact planned generator, rail or attachment cell is not

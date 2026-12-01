@@ -37,9 +37,9 @@ public final class BuilderPlacementState {
                 ||shape.equals("south_east")||shape.equals("south_west");
     }
 
-    /** Saved non-source water is an incidental physics result, not a placement. */
+    /** Saved non-source water or lava is incidental physics, not a placement. */
     public static boolean optionalWaterFlow(BlockState schematic){
-        return schematic.is(Blocks.WATER)&&!schematic.getFluidState().isSource();
+        return (schematic.is(Blocks.WATER)||schematic.is(Blocks.LAVA))&&!schematic.getFluidState().isSource();
     }
     /** Preserve the source farmland intent even when the placement resolver
      * returns a dirt block. Ordinary dirt also permits natural grass growth. */
