@@ -460,9 +460,22 @@ public final class BuilderFlight {
         worker.setPropellerSpinning(true);
         return true;
     }
-    static boolean emergencyRoute(ServerLevel level,BuilderGolem worker,Vec3 exit){
-        return creative(worker)&&!moving(worker)&&airSegment(level,worker,worker.position(),exit)
-                &&commitRoute(level,worker,BlockPos.containing(exit),exit,List.of(exit));
+    /** The borrowed-block transaction owns its own short movement.
+     * Advance through the checked opening with vanilla collision resolution,
+     * not the regular work-route controller or a position teleport. */
+    static boolean emergencyStep(ServerLevel level,BuilderGolem worker,Vec3 exit){
+        if(!creative(worker))return false;
+        Vec3 from=worker.position(),delta=exit.subtract(from);
+        double distance=delta.length();
+        if(distance<.02)return true;
+        Vec3 step=delta.scale(Math.min(1,.35/distance));
+        if(!sweep(level,worker,from,from.add(step)))return false;
+        worker.getNavigation().stop();
+        worker.setNoGravity(true);
+        worker.setDeltaMovement(Vec3.ZERO);
+        worker.move(net.minecraft.world.entity.MoverType.SELF,step);
+        worker.setDeltaMovement(Vec3.ZERO);
+        return worker.position().distanceToSqr(from)>1e-8;
     }
     /** Exact air coordinates are also valid work and transport destinations. */
     public static boolean canRouteExact(ServerLevel level,BuilderGolem worker,BlockPos target) {
@@ -1044,6 +1057,9 @@ public final class BuilderFlight {
             BlockPos target, Vec3 position,boolean bodyBlocking) {
         if (position.distanceToSqr(Vec3.atCenterOf(target)) > 25 || !clear(level, worker, position))
             return false;
+        // Never choose a stationary working pose inside a live piston
+        // extension lane. Adjacent machinery itself is still buildable.
+        if(creative(worker)&&BuilderPistonEscape.inLane(level,worker,position))return false;
         // Waterlogging and collision-free circuit placement do not create
         // a solid cube around the worker. Still require a real clear body,
         // reach and an actual adjacent cell, never work from inside target.
@@ -1219,7 +1235,8 @@ public final class BuilderFlight {
         for(double distance:new double[]{.5,1,1.5,2,3,4}){
             for(Direction direction:Direction.values()){
                 Vec3 at=from.add(direction.getStepX()*distance,direction.getStepY()*distance,direction.getStepZ()*distance);
-                if(!body(worker,at).intersects(future)&&clear(level,worker,at))candidates.add(at);
+                if(!body(worker,at).intersects(future)&&clear(level,worker,at)
+                        &&!BuilderPistonEscape.inLane(level,worker,at))candidates.add(at);
             }
         }
         candidates.sort(Comparator.comparingDouble(from::distanceToSqr));

@@ -133,7 +133,9 @@ final class BuilderEmergencyEscape {
                             }
                             BuilderPlacementSpace.cancelYield(worker);
                             System.out.println("[HAT BORROW] worker="+worker.getUUID()+" cell="+cell+" state="+state+" exit="+exit);
-                            if(!BuilderFlight.emergencyRoute(level,worker,exit))tick(level,worker);
+                            BuilderFlight.stop(worker);
+                            // Movement is exclusively owned by this debt
+                            // on the worker's next actual entity tick.
                             return true;
                         }
             }
@@ -148,9 +150,17 @@ final class BuilderEmergencyEscape {
         if(live.equals(d.state())){
             debts.remove(worker);failures.remove(worker);return true;
         }
-        if(!live.isAir()||BuilderFlight.moving(worker))return true;
-        boolean atExit=worker.position().distanceToSqr(d.exit())<.04;
-        if(!atExit&&BuilderFlight.emergencyRoute(level,worker,d.exit()))return true;
+        if(!live.isAir())return true;
+        if(BuilderFlight.moving(worker))BuilderFlight.stop(worker);
+        boolean atExit=worker.position().distanceToSqr(d.exit())<.0004;
+        if(!atExit){
+            Vec3 from=worker.position(),delta=d.exit().subtract(from);
+            double distance=delta.length();
+            Vec3 next=from.add(delta.scale(Math.min(1,.35/distance)));
+            AABB swept=body(worker,from).minmax(body(worker,next));
+            if(air(level,swept,null)&&noOtherBody(level,worker,swept)
+                    &&BuilderFlight.emergencyStep(level,worker,d.exit()))return true;
+        }
         // Restore from the present safe pose if an external edit blocked
         // the flight; never overwrite a different block or another body.
         AABB cell=new AABB(d.cell()).inflate(.10);

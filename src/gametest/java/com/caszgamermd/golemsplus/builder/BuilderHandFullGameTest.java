@@ -113,9 +113,45 @@ public final class BuilderHandFullGameTest {
         h.succeed();
     }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
+    public void hatExitsPistonHeadWithoutChangingMachine(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos head=h.absolutePos(new BlockPos(5,4,5));
+        level.getChunkSource().addTicketWithRadius(TicketType.FORCED,
+            new ChunkPos(head.getX()>>4,head.getZ()>>4),3);
+        for(int dx=-2;dx<=2;dx++)for(int dy=-1;dy<=5;dy++)for(int dz=-2;dz<=2;dz++)
+            level.setBlock(head.offset(dx,dy,dz),Blocks.AIR.defaultBlockState(),2);
+        var face=net.minecraft.core.Direction.EAST;
+        var facing=net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+        var extended=net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED;
+        var base=Blocks.PISTON.defaultBlockState().setValue(facing,face).setValue(extended,true);
+        var tip=Blocks.PISTON_HEAD.defaultBlockState().setValue(facing,face);
+        level.setBlock(head.west(),base,2);
+        level.setBlock(head,tip,2);
+        var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setPos(head.getX()+.675,head.getY(),head.getZ()+.5);
+        level.addFreshEntity(worker);
+        if(!BuilderPistonEscape.inLane(level,worker,worker.position())){
+            h.fail("Piston extension cell accepted as safe work pose");return;
+        }
+        h.onEachTick(()->{
+            if(!level.getBlockState(head).equals(tip)||!level.getBlockState(head.west()).equals(base)){
+                h.fail("Escape changed the piston machine");return;
+            }
+            if(!BuilderPistonEscape.inLane(level,worker,worker.position())
+                    &&BuilderFlight.clear(level,worker,worker.position())
+                    &&worker.position().distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(head))>.5){
+                System.out.println("[HAT PISTON ESCAPE PASS] feet="+worker.position());h.succeed();return;
+            }
+            if(h.getTick()>=80)h.fail("Piston overlap escape stalled: feet="+worker.position()
+                    +" entityTicks="+worker.tickCount);
+        });
+    }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=150,skyAccess=true)
     public void borrowsExactlyOneDryBlockAndRestoresIt(GameTestHelper h){
         var level=h.getLevel();
         BlockPos feet=h.absolutePos(new BlockPos(5,4,5)),roof=feet.above(2);
+        level.getChunkSource().addTicketWithRadius(TicketType.FORCED,
+                new ChunkPos(feet.getX()>>4,feet.getZ()>>4),3);
         for(int dx=-3;dx<=3;dx++)for(int dy=-1;dy<=7;dy++)for(int dz=-3;dz<=3;dz++)
             level.setBlock(feet.offset(dx,dy,dz),Blocks.AIR.defaultBlockState(),3);
         var stone=Blocks.STONE.defaultBlockState();
@@ -140,10 +176,12 @@ public final class BuilderHandFullGameTest {
             h.fail("Dry one-cell escape not started");return;
         }
         h.onEachTick(()->{
-            if(h.getTick()<35)return;
             if(BuilderEmergencyEscape.active(worker)||!level.getBlockState(roof).equals(stone)
                     ||worker.getY()<roof.getY()+1){
-                h.fail("One-block escape did not restore exact cell or reach outside");return;
+                if(h.getTick()>=120)h.fail("One-block escape did not restore exact cell or reach outside: feet="
+                    +worker.position()+" entityTicks="+worker.tickCount+" debt="+BuilderEmergencyEscape.active(worker)
+                    +" roof="+level.getBlockState(roof)+" flight="+BuilderFlight.traceStatus(worker));
+                return;
             }
             for(var dir:net.minecraft.core.Direction.Plane.HORIZONTAL)
                 for(int dy=0;dy<2;dy++)if(!level.getBlockState(feet.relative(dir).above(dy)).equals(stone)){

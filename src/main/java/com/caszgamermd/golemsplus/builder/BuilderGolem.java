@@ -310,7 +310,9 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         boolean followup=BuilderBuildService.takeFastFollowup(this);
         boolean emergency=level() instanceof ServerLevel emergencyWorld
                 &&BuilderEmergencyEscape.tick(emergencyWorld,this);
-        if(!emergency&&((tickCount+getId())%5==0||followup)
+        boolean pistonEscape=!emergency&&level() instanceof ServerLevel pistonWorld
+                &&BuilderPistonEscape.tick(pistonWorld,this);
+        if(!emergency&&!pistonEscape&&((tickCount+getId())%5==0||followup)
                 &&level() instanceof ServerLevel server)
             BuilderBuildService.tick(server,this);
         if(BuilderTrace.enabled()&&level() instanceof ServerLevel server)
