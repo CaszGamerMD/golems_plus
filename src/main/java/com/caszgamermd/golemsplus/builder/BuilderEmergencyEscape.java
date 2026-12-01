@@ -100,7 +100,7 @@ final class BuilderEmergencyEscape {
         // Do not edit around a body already intersecting a moving piston.
         if(!air(level,start,null))return false;
         for(Direction dir:new Direction[]{Direction.UP,Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST}){
-            for(double distance:new double[]{1,1.5,2,2.5,3}){
+            for(double distance:new double[]{1,1.5,2,2.5,3,3.25,3.5}){
                 Vec3 exit=from.add(dir.getStepX()*distance,dir.getStepY()*distance,dir.getStepZ()*distance);
                 AABB end=body(worker,exit),swept=start.minmax(end);
                 if(!air(level,end,null)||!noOtherBody(level,worker,swept))continue;
