@@ -327,7 +327,7 @@ public final class BuilderHandFullGameTest {
                     try(var status=Files.lines(java.nio.file.Path.of("/proc/self/status"))){
                         rss=status.filter(line->line.startsWith("VmRSS:")).findFirst()
                                 .orElse("unavailable").replaceAll("\\s+"," ");
-                    }catch(java.io.IOException ignored){}
+                    }catch(java.io.IOException rssUnavailable){}
                     System.out.println("[HAND RESOURCE] tick="+tick+" elapsedMs="+elapsed
                             +" ledger="+table.builderWorkDone()+" heapMiB="+used
                             +" nonHeapMiB="+java.lang.management.ManagementFactory.getMemoryMXBean()
