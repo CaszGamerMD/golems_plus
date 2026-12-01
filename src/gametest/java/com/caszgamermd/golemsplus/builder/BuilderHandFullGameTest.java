@@ -93,23 +93,33 @@ public final class BuilderHandFullGameTest {
         var p=h.absolutePos(new BlockPos(5,4,5));
         var flow=BuilderBlockResolver.expectedState("minecraft:lava[level=6]",
             BuildSite.Rotation.values()[0],BuildSite.Mirror.values()[0]);
+        var waterFlow=BuilderBlockResolver.expectedState("minecraft:water[level=6]",
+            BuildSite.Rotation.values()[0],BuildSite.Mirror.values()[0]);
         var glass=BuilderBlockResolver.expectedState("minecraft:green_stained_glass",
             BuildSite.Rotation.values()[0],BuildSite.Mirror.values()[0]);
-        var source=Blocks.LAVA.defaultBlockState();
-        if(flow==null||glass==null||flow.getFluidState().isSource()
-                ||!BuilderFluidObstruction.displaceable(flow,glass)
-                ||BuilderFluidObstruction.displaceable(source,glass)
-                ||BuilderFluidObstruction.displaceable(flow,Blocks.AIR.defaultBlockState())
-                ||!BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),flow)
-                ||BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),source)){
-            h.fail("Flowing lava exception must permit exact dry placement, not sources or air");return;
+        var lavaSource=Blocks.LAVA.defaultBlockState();
+        var waterSource=Blocks.WATER.defaultBlockState();
+        var air=Blocks.AIR.defaultBlockState();
+        if(flow==null||waterFlow==null||glass==null||flow.getFluidState().isSource()
+                ||!BuilderPlacementState.matches(air,flow)
+                ||BuilderPlacementState.matches(air,lavaSource)
+                ||BuilderPlacementState.matches(air,waterSource)){
+            h.fail("Natural flow must be optional but liquid sources must be verified");return;
         }
-        level.setBlock(p,flow,2);
-        var placed=BuilderMultiblock.place(level,p,glass,null,null,false,true);
-        if(!placed.complete()||!level.getBlockState(p).equals(glass)){
-            h.fail("Physical schematic glass could not displace flowing lava");return;
+        for(var liquid:java.util.List.of(flow,waterFlow,lavaSource,waterSource)){
+            if(!BuilderFluidObstruction.displaceable(liquid,glass)
+                    ||BuilderFluidObstruction.displaceable(liquid,air)
+                    ||BuilderFluidObstruction.displaceable(liquid,waterSource)
+                    ||BuilderFluidObstruction.displaceable(liquid,lavaSource)){
+                h.fail("Only exact paid dry block placement may displace "+liquid);return;
+            }
+            level.setBlock(p,liquid,2);
+            var placed=BuilderMultiblock.place(level,p,glass,null,null,false,true);
+            if(!placed.complete()||!level.getBlockState(p).equals(glass)){
+                h.fail("Physical glass could not displace "+liquid);return;
+            }
         }
-        System.out.println("[HAND LAVA FLOW PASS] glass replaces flow, source stays protected");
+        System.out.println("[HAND LIQUID PLACEMENT PASS] glass replaces source and flowing water/lava");
         h.succeed();
     }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)

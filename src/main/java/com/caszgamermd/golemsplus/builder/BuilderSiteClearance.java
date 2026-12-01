@@ -151,9 +151,8 @@ public final class BuilderSiteClearance {
                 table.completeBuilderClear(worker.getUUID(),index,false);
                 continue;
             }
-            // Leave incidental flowing liquid for the paid placement itself.
-            // No preemptive draining, no source removal, and no clearing
-            // of a schematic air cell under this exception.
+            // Leave source or flowing liquid for the paid placement itself.
+            // No preemptive draining or clearing of schematic air cells.
             if(BuilderFluidObstruction.displaceable(existing,expected)){
                 table.completeBuilderClear(worker.getUUID(),index,false);
                 continue;
