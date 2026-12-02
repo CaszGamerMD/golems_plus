@@ -74,8 +74,12 @@ public final class BuilderUploadNetworking {
         ServerPlayNetworking.registerGlobalReceiver(Piece.TYPE,(payload,ctx)->
                 ctx.server().execute(()->accept(ctx.player(),payload)));
     }
-    private static void notify(ServerPlayer player,String message){
-        player.sendSystemMessage(Component.literal("[Builder] "+message));
+    private static void notify(ServerPlayer player,BlockPos table,String message){
+        BuilderDiagnostics.send(player,table,message);
+    }
+    private static boolean sameCells(java.util.List<LitematicFileReader.Block> a,
+            java.util.List<LitematicFileReader.Block> b){
+        return a.size()==b.size()&&(a.equals(b)||new java.util.HashSet<>(a).equals(new java.util.HashSet<>(b)));
     }
     private static void accept(ServerPlayer player,Piece p){
         UUID uuid=player.getUUID();
@@ -96,7 +100,7 @@ public final class BuilderUploadNetworking {
                 ||Math.abs((long)p.table().getX()-p.origin().getX())>256
                 ||Math.abs((long)p.table().getZ()-p.origin().getZ())>256
                 ||Math.abs((long)p.table().getY()-p.origin().getY())>128){
-            pending.remove(uuid);notify(player,"Placement rejected (size, range or format).");return;
+            pending.remove(uuid);notify(player,p.table(),"Placement rejected (size, range or format).");return;
         }
         long time=player.level().getGameTime();
         Incoming current=pending.get(uuid);
@@ -106,13 +110,13 @@ public final class BuilderUploadNetworking {
         if(current==null||time-current.started>1200||!current.matches(p)
                 ||p.index()!=current.next
                 ||current.data.size()+p.bytes().length>current.size){
-            pending.remove(uuid);notify(player,"Out-of-order schematic upload.");return;
+            pending.remove(uuid);notify(player,p.table(),"Out-of-order schematic upload.");return;
         }
         current.data.writeBytes(p.bytes());current.next++;
         if(current.next<current.total)return;
         pending.remove(uuid);
         if(current.data.size()!=current.size){
-            notify(player,"Incomplete Litematica transfer.");return;
+            notify(player,p.table(),"Incomplete Litematica transfer.");return;
         }
         Path saved=null;
         try{
@@ -134,6 +138,26 @@ public final class BuilderUploadNetworking {
                             "Hologram outside 256-block Builder range");
             }
             var plan=BuilderConstructionPlan.create(schematic,site);
+            // An identical frozen placement is already a saved job, not
+            // a new order. Preserve its settings, progress and supplies.
+            var jobs=table.builderJobs();
+            for(int i=0;i<jobs.size();i++){
+                var job=jobs.get(i);
+                if(!job.origin().equals(p.origin())||job.blocks()!=plan.steps().size()
+                        ||!job.file().endsWith(BuilderPlacementSnapshot.EXTENSION))continue;
+                Path existing=directory.resolve(job.file()).normalize();
+                if(!existing.startsWith(directory.normalize())||!Files.isRegularFile(existing))continue;
+                try{
+                    var prior=BuilderPlacementSnapshot.read(existing);
+                    if(!sameCells(prior.blocks(),schematic.blocks())
+                            ||!sameCells(prior.airBlocks(),schematic.airBlocks()))continue;
+                }catch(java.io.IOException unreadable){continue;}
+                Files.deleteIfExists(saved);
+                if(table.activeOrder()==null&&table.selectedBuilderJob()!=i)table.selectBuilderJob(uuid,i);
+                notify(player,p.table(),"Identical placement already saved as job "+(i+1)
+                        +". Existing progress and settings retained.");
+                return;
+            }
             // The uploaded snapshot is now immutable and remains server-side;
             // only explicit confirmation from the Planning Table can begin work.
             // This snapshot already contains Litematica's final rotated
@@ -145,10 +169,10 @@ public final class BuilderUploadNetworking {
                     p.name(),p.origin(),0,0,
                     plan.steps().size(),plan.unsupported().size())){
                 Files.deleteIfExists(saved);
-                notify(player,"The table could not accept this placement.");return;
+                notify(player,p.table(),"The table could not accept this placement.");return;
             }
             table.setBuilderMaterialsForFile(saved.getFileName().toString(),plan.required());
-            notify(player,"Captured EXACT placed hologram '"+p.name()+
+            notify(player,p.table(),"Captured EXACT placed hologram '"+p.name()+
                     "' at "+p.origin()+" ("+plan.steps().size()+
                     " blocks; "+plan.unsupported().size()+
                     " unsupported states). Coordinates are frozen.");
@@ -157,14 +181,14 @@ public final class BuilderUploadNetworking {
             int maxY=plan.steps().stream().mapToInt(
                     BuilderConstructionPlan.Step::y).max().orElse(0);
             if(schematic.airBlocks().isEmpty())
-                notify(player,"Solid-only placement: schematic air will not be excavated.");
-            notify(player,"Exact imported world Y range: "+minY+".."+maxY+
+                notify(player,p.table(),"Solid-only placement: schematic air will not be excavated.");
+            notify(player,p.table(),"Exact imported world Y range: "+minY+".."+maxY+
                     ". Lowest non-air layer: Y="+minY+
                     ". Reimport after moving the hologram.");
-            notify(player,"In the Planning Table, click Preview, then Start build to confirm.");
+            notify(player,p.table(),"In the Planning Table, click Preview, then Start build to confirm.");
         }catch(Exception ex){
             if(saved!=null)try{Files.deleteIfExists(saved);}catch(Exception ignored){}
-            notify(player,"Could not read selected placement: "+ex.getMessage());
+            notify(player,p.table(),"Could not read selected placement: "+ex.getMessage());
         }
     }
 }

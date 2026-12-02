@@ -2272,6 +2272,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                     Map.of(),Map.of(),warehouse,null,"READY"));
             sync();return true;
         }
+        refreshSelectedBuilderJob();
         builderFile=filename;placedSchematicName=display;builderOrigin=origin.immutable();
         builderRotation=rotation*90;builderMirror=mirror;builderBlocks=blocks;
         builderUnresolved=unresolved;builderCursor=0;completedAhead=0;

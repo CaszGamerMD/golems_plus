@@ -130,8 +130,8 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
             if(player instanceof net.minecraft.server.level.ServerPlayer recipient
                     &&level() instanceof ServerLevel world){
                 String status=BuilderBuildService.debugStatus(world,this);
-                recipient.sendSystemMessage(
-                        Component.literal("Builder "+getName().getString()+": "+status));
+                BuilderDiagnostics.send(recipient,home(),
+                        "Builder "+getName().getString()+": "+status);
             }
             return InteractionResult.SUCCESS;
         }

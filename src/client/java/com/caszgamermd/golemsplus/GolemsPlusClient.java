@@ -16,6 +16,7 @@ import com.caszgamermd.golemsplus.render.ProfessionGolemRenderer;
 
 public final class GolemsPlusClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
+        BuilderPlannerScreen.registerDiagnostics();
         MenuScreens.<com.caszgamermd.golemsplus.world.WorkerStationMenu,WorkerStationScreen>register(
                 WorksiteContent.STATION_MENU,(menu,inventory,title)->
                 menu.isBuilderTable()?new BuilderPlannerScreen(menu,inventory,title):

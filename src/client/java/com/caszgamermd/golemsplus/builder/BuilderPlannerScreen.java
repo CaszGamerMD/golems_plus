@@ -32,7 +32,7 @@ import net.minecraft.world.item.ItemStack;
  * cache keeps only presentation state when the player closes/reopens.
  */
 public final class BuilderPlannerScreen extends WorkerStationScreen {
-    private enum Page { JOB, PLACEMENTS, RULES, MATERIAL_EDIT }
+    private enum Page { JOB, PLACEMENTS, RULES, MATERIAL_EDIT, DEBUG }
     private enum Sort { ALPHABETICAL, VOLUME, LEFT }
     private record Memory(Page page,Sort sort,int scroll,int placementPage,
                           int jobPage,String search){}
@@ -46,6 +46,107 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
     private String ruleSource,ruleText="";
     private String notice="";
     private int deleteConfirm=-1;
+    private int seenJobs=-1,seenSelected=-1,seenHeight=Integer.MIN_VALUE,debugScroll;
+    private Button vegetationButton,applyY,minusY,plusY,pauseResume,startButton;
+    private final List<Button> scopeButtons=new ArrayList<>();
+    private final Map<Integer,Button> jobTabs=new HashMap<>();
+    private static final Map<BlockPos,List<String>> DEBUG_LOG=new HashMap<>();
+    private static boolean echoDebugChat=false;
+    public static void registerDiagnostics(){
+        ClientPlayNetworking.registerGlobalReceiver(BuilderDiagnostics.Report.TYPE,(report,context)->
+            context.client().execute(()->{
+                var log=DEBUG_LOG.computeIfAbsent(report.table(),key->new ArrayList<>());
+                log.add(report.message());
+                while(log.size()>24)log.removeFirst();
+                if(echoDebugChat&&context.client().player!=null)
+                    context.client().player.sendSystemMessage(Component.literal("[Builder] "+report.message()));
+                if(context.client().screen instanceof BuilderPlannerScreen screen
+                        &&screen.menu.stationPos().equals(report.table())){
+                    screen.notice=report.message();
+                    screen.debugScroll=0;
+                }
+            }));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT
+                .register((handler,minecraft)->DEBUG_LOG.clear());
+    }
+    private static String scopeLabel(int mode,int y){
+        return switch(mode){case 1->"Y+ : build from "+y+" upward";
+            case 2->"Y- : build from "+y+" downward";default->"ALL : entire schematic";};
+    }
+    private String fit(String value,int pixels){
+        if(pixels<=0)return "";
+        if(font.width(value)<=pixels)return value;
+        int n=value.length();
+        while(n>0&&font.width(value.substring(0,n)+"…")>pixels)n--;
+        return n==0?"":value.substring(0,n)+"…";
+    }
+    private List<String> debugLines(){
+        var out=new ArrayList<String>();
+        var t=station();
+        if(t!=null){
+            out.add("Job: "+t.placedSchematicName()+" | "+t.phase());
+            out.add(scopeLabel(t.builderHeightMode(),t.builderStartY()));
+            out.add("Origin: "+t.builderOrigin().toShortString());
+            out.add("Progress: "+t.builderWorkDone()+"/"+t.builderWorkTotal()
+                    +" | cursor "+t.builderCursor()+"/"+t.builderBlocks());
+            out.add("Crew: "+t.builderWorkerIds().size()+"/"+t.crewTarget());
+            if(!t.problem().isBlank())out.add("Planner: "+t.problem());
+        }
+        var log=DEBUG_LOG.getOrDefault(menu.stationPos(),List.of());
+        for(int i=log.size()-1;i>=0;i--)out.add(log.get(i));
+        var wrapped=new ArrayList<String>();
+        int available=Math.max(60,panelWidth-SIDE-36);
+        for(String entry:out){
+            for(String line:entry.split("\\n",-1)){
+                while(font.width(line)>available&&line.length()>1){
+                    int n=line.length();
+                    while(n>1&&font.width(line.substring(0,n))>available)n--;
+                    int space=line.lastIndexOf(' ',n);
+                    if(space>0)n=space;
+                    wrapped.add(line.substring(0,n));line=line.substring(n).stripLeading();
+                }
+                wrapped.add(line);
+            }
+            wrapped.add("");
+        }
+        return wrapped;
+    }
+    @Override protected void containerTick(){
+        super.containerTick();
+        var t=station();
+        if(t==null)return;
+        int count=t.builderJobs().size(),selected=t.selectedBuilderJob();
+        if(count!=seenJobs||selected!=seenSelected){
+            deleteConfirm=-1;show(page==Page.MATERIAL_EDIT?Page.JOB:page);return;
+        }
+        if(heightInput!=null&&seenHeight!=t.builderStartY()){
+            seenHeight=t.builderStartY();heightInput.setValue(Integer.toString(seenHeight));
+        }
+        boolean editable=t.hasPlacedSchematic()&&t.activeOrder()==null;
+        for(int i=0;i<scopeButtons.size();i++){
+            Button b=scopeButtons.get(i);
+            b.setMessage(Component.literal((t.builderHeightMode()==i?"✓ ":"")
+                    +(i==0?"ALL":i==1?"Y+ UP":"Y- DOWN")));
+            b.active=editable;
+        }
+        if(heightInput!=null)heightInput.setEditable(editable);
+        if(applyY!=null)applyY.active=editable;
+        if(minusY!=null)minusY.active=editable;
+        if(plusY!=null)plusY.active=editable;
+        if(vegetationButton!=null)vegetationButton.setMessage(Component.literal(
+                "IGNORE CROPS/PLANTS: "+(t.builderIgnorePlants()?"ON":"OFF")));
+        if(startButton!=null)startButton.active=editable;
+        if(pauseResume!=null){
+            pauseResume.active=t.activeOrder()!=null;
+            pauseResume.setMessage(Component.literal(t.phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.PAUSED?"RESUME":"PAUSE"));
+        }
+        var jobs=t.builderJobs();
+        for(var e:jobTabs.entrySet())if(e.getKey()<jobs.size()){
+            int i=e.getKey();var job=jobs.get(i);
+            e.getValue().setMessage(Component.literal(fit((i==selected?"▶ ":"")+job.name(),111)));
+            e.getValue().active=t.activeOrder()==null&&i!=selected;
+        }
+    }
     private List<LitematicaPlacementClient.PlacementChoice> choices=List.of();
     private static final int TEXT=0xffdce9e6, MUTED=0xffa6c0c7, GREEN=0xff89f39f,
             YELLOW=0xffffd379, RED=0xffff7b81, WHITE=0xfff4f5f5;
@@ -120,6 +221,9 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
         return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){
+        if(page==Page.DEBUG){
+            debugScroll=Math.max(0,debugScroll+(dy>0?-3:3));return true;
+        }
         if(page==Page.PLACEMENTS){
             placementPage=Math.max(0,placementPage+(dy>0?-1:1));
             show(Page.PLACEMENTS);return true;
@@ -138,8 +242,8 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
         remember();page=next;
         clearWidgets();buildWidgets();remember();
     }
-    private void button(String caption,int x,int y,int w,Runnable run){
-        addRenderableWidget(Button.builder(Component.literal(caption),
+    private Button button(String caption,int x,int y,int w,Runnable run){
+        return addRenderableWidget(Button.builder(Component.literal(caption),
                 event->run.run()).bounds(leftPos+x,topPos+y,w,20).build());
     }
     private void send(String action,int number){
@@ -227,32 +331,46 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
     }
     private void buildWidgets(){
         var table=station();
+        query=null;heightInput=null;scopeButtons.clear();jobTabs.clear();
+        vegetationButton=applyY=minusY=plusY=pauseResume=startButton=null;
         int jobCount=table==null?0:table.builderJobs().size();
+        seenJobs=jobCount;seenSelected=table==null?-1:table.selectedBuilderJob();
+        seenHeight=table==null?0:table.builderStartY();
         int visibleTabs=Math.max(2,Math.min(6,(panelWidth-205)/125));
         jobPage=Math.clamp(jobPage,0,Math.max(0,(jobCount-1)/visibleTabs));
         button("<",12,39,22,()->{jobPage=Math.max(0,jobPage-1);show(page);});
         for(int i=jobPage*visibleTabs;i<Math.min(jobCount,(jobPage+1)*visibleTabs);i++){
             int n=i,at=i-jobPage*visibleTabs;
             var job=table.builderJobs().get(i);
-            String symbol=job.phase().equals("WORKING")?"▶":
-                    job.phase().equals("COMPLETE")?"✓":"•";
-            String label=symbol+" "+job.name()+" "+
-                    (job.blocks()==0?0:job.cursor()*100/job.blocks())+"%";
-            if(label.length()>17)label=label.substring(0,16)+"…";
-            button(label,40+at*125,39,121,()->{
+            String label=fit((n==table.selectedBuilderJob()?"▶ ":"")+job.name(),111);
+            Button tab=button(label,40+at*125,39,121,()->{
                 if(table.activeOrder()!=null&&table.selectedBuilderJob()!=n){
                     notice="Finish/cancel the running job before switching";
                     return;
                 }
                 send("builder_select",n);
-                show(Page.JOB);
+                deleteConfirm=-1;
             });
+            tab.active=table.activeOrder()==null&&n!=table.selectedBuilderJob();
+            jobTabs.put(n,tab);
         }
         button(">",Math.min(panelWidth-174,40+visibleTabs*125),39,22,()->{
             jobPage=Math.min(Math.max(0,(jobCount-1)/visibleTabs),jobPage+1);
             show(page);
         });
         button("+ NEW JOB",panelWidth-134,39,118,this::placements);
+        if(page==Page.DEBUG){
+            int w=Math.max(55,(panelWidth-SIDE-44)/3);
+            button("BACK",SIDE+12,92,w,()->show(Page.JOB));
+            button("REFRESH",SIDE+16+w,92,w,()->{debugScroll=0;send("builder_debug",0);});
+            button(echoDebugChat?"CHAT: ON":"CHAT: OFF",SIDE+20+w*2,92,w,()->{
+                echoDebugChat=!echoDebugChat;show(Page.DEBUG);
+            });
+            button("COPY REPORT",SIDE+12,panelHeight-42,120,()->{
+                if(minecraft!=null)minecraft.keyboardHandler.setClipboard(String.join("\n",debugLines()));
+            });
+            return;
+        }
 
         if(page==Page.PLACEMENTS){
             button("REFRESH",SIDE+12,92,100,this::placements);
@@ -341,18 +459,24 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
         query.setMaxLength(80);query.setValue(search);
         addRenderableWidget(query);
         int y=panelHeight-106;
-        button("START BUILD",SIDE+12,y,116,()->send("builder_start",0));
-        button("PAUSE",SIDE+136,y,72,()->send("builder_pause",0));
-        button("RESUME",SIDE+216,y,82,()->send("builder_resume",0));
-        button("SUPPLIES",SIDE+306,y,95,()->send("builder_supplies",0));
-        button("PICK STORAGE",SIDE+12,y+27,137,()->{
+        int gap=4,w=Math.max(42,(panelWidth-SIDE-38)/3);
+        int x1=SIDE+12,x2=x1+w+gap,x3=x2+w+gap;
+        startButton=button("START",x1,y,w,()->send("builder_start",0));
+        startButton.active=table!=null&&table.hasPlacedSchematic()&&table.activeOrder()==null;
+        pauseResume=button(table!=null&&table.phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.PAUSED?"RESUME":"PAUSE",x2,y,w,()->{
+            var current=station();
+            if(current!=null)send(current.phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.PAUSED?"builder_resume":"builder_pause",0);
+        });
+        pauseResume.active=table!=null&&table.activeOrder()!=null;
+        button("SUPPLIES",x3,y,w,()->send("builder_supplies",0));
+        button("STORAGE",x1,y+27,w,()->{
             send("builder_storage",0);
             notice="Close the planner, then right-click a staging chest";
         });
-        button("SCAN STOCK",SIDE+158,y+27,116,()->send("builder_refresh",0));
-        button("CANCEL",SIDE+282,y+27,117,()->send("builder_cancel",0));
-        button(deleteConfirm>=0?"CONFIRM DELETE":"DELETE JOB",
-                SIDE+12,y+54,137,()->{
+        button("SCAN STOCK",x2,y+27,w,()->send("builder_refresh",0));
+        button("CANCEL",x3,y+27,w,()->send("builder_cancel",0));
+        button(deleteConfirm>=0?"CONFIRM":"DELETE",
+                x1,y+54,w,()->{
             if(table==null||table.selectedBuilderJob()<0)return;
             if(table.activeOrder()!=null){
                 notice="Cancel the running construction before deleting its job";
@@ -369,13 +493,13 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
             notice="Job delete requested. Saved material inventory is not destroyed.";
             show(Page.JOB);
         });
-        button("RECALC ORDER",SIDE+158,y+54,86,()->{
+        button("RECALC",x2,y+54,w,()->{
             if(table!=null&&table.activeOrder()!=null){
                 send("builder_restart_order",0);
                 notice="Requesting new remaining-blocks minus OnSite Storage order";
             }else notice="Start the selected build before restarting its order";
         });
-        button("RULES",SIDE+249,y+54,89,()->{
+        button("RULES",x3,y+54,w,()->{
             scroll=0;show(Page.RULES);
         });
         // Saved per job, not globally. Keep this control on the Planner's
@@ -396,34 +520,30 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
             notice="Only schematic vegetation placement is skipped; "
                     +"site clearing remains enabled";
         }).bounds(leftPos+18,topPos+232,194,20).build();
-        addRenderableWidget(vegetation);
+        vegetationButton=addRenderableWidget(vegetation);
         heightInput=new EditBox(font,leftPos+18,topPos+114,90,18,
                 Component.literal("World start Y"));
         heightInput.setMaxLength(7);
         heightInput.setValue(table==null?"0":""+table.builderStartY());
         addRenderableWidget(heightInput);
-        button("APPLY Y",117,113,86,()->{
+        applyY=button("APPLY Y",117,113,86,()->{
             try{
                 int worldY=Integer.parseInt(heightInput.getValue().trim());
                 send("builder_height_y",worldY);
-                if(table!=null&&table.builderHeightMode()==0)
-                    send("builder_height_mode",1);
-                notice="Starting layer set to world Y="+worldY;
             }catch(NumberFormatException ex){
                 notice="Enter a valid world height, e.g. 64";
             }
         });
-        button("Y -",18,139,91,()->{
-            if(table!=null)send("builder_height_y",table.builderStartY()-1);
-        });
-        button("Y +",113,139,90,()->{
-            if(table!=null)send("builder_height_y",table.builderStartY()+1);
-        });
-        button("LAYERS: "+(table==null||table.builderHeightMode()==0?"ALL":
-                table.builderHeightMode()==1?"Y UP":"Y DOWN"),18,163,185,()->{
-            if(table!=null)send("builder_height_mode",
-                    (table.builderHeightMode()+1)%3);
-        });
+        minusY=button("Y - 1",18,139,91,()->send("builder_height_delta",-1));
+        plusY=button("Y + 1",113,139,90,()->send("builder_height_delta",1));
+        for(int i=0;i<3;i++){
+            final int mode=i;
+            scopeButtons.add(button((table!=null&&table.builderHeightMode()==i?"✓ ":"")
+                    +(i==0?"ALL":i==1?"Y+ UP":"Y- DOWN"),18+i*65,163,63,
+                    ()->send("builder_height_mode",mode)));
+        }
+        button("PREVIEW",18,205,91,()->send("builder_preview",0));
+        button("DEBUG",113,205,90,()->{debugScroll=0;show(Page.DEBUG);send("builder_debug",0);});
         button("CREW -",18,285,90,()->{
             if(table!=null)send("crew",Math.max(1,table.crewTarget()-1));
         });
@@ -589,10 +709,22 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
     }
     @Override protected void extractLabels(GuiGraphicsExtractor g,int mouseX,int mouseY){
         var t=station();
-        g.text(font,"CASZUAL BUILDERS  /  JOB PLANNER",16,14,0xffeff6eb,false);
+        g.text(font,fit("BUILDER PLANNER"+(t==null||!t.hasPlacedSchematic()?"":" / "+t.placedSchematicName()
+                +" / "+scopeLabel(t.builderHeightMode(),t.builderStartY())),panelWidth-32),
+                16,14,0xffeff6eb,false);
+        if(page==Page.DEBUG){
+            g.text(font,"DIAGNOSTICS / LIVE CREW REPORT",SIDE+15,80,GREEN,false);
+            var lines=debugLines();
+            int visible=Math.max(1,(panelHeight-174)/11);
+            debugScroll=Math.clamp(debugScroll,0,Math.max(0,lines.size()-visible));
+            for(int i=debugScroll;i<Math.min(lines.size(),debugScroll+visible);i++)
+                g.text(font,lines.get(i),SIDE+15,119+(i-debugScroll)*11,TEXT,false);
+            g.text(font,"Scroll to read. Shift-right-click a golem to capture its report.",18,85,MUTED,false);
+            return;
+        }
         g.text(font,"ACTIVE / SAVED JOBS",16,73,MUTED,false);
         g.text(font,page==Page.MATERIAL_EDIT
-                ?"INVENTORY BLOCK PICKER":"PLANNER: TOOLS / BLOCKS / SCAFFOLD",
+                ?"INVENTORY BLOCK PICKER":"BUILD SCOPE / CREW",
                 18,85,TEXT,false);
         if(page==Page.MATERIAL_EDIT){
             g.text(font,"CLICK A BLOCK TO SELECT",18,98,MUTED,false);
@@ -624,8 +756,11 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
                         SIDE+18,panelHeight-14,YELLOW,false);
             return;
         }
-        g.text(font,"Schematic placement only; clearing stays ON",
-                18,258,MUTED,false);
+        if(page==Page.JOB&&t!=null){
+            g.text(font,fit(scopeLabel(t.builderHeightMode(),t.builderStartY()),194),
+                    18,187,GREEN,false);
+            g.text(font,"Excluded heights are not cleared.",18,258,MUTED,false);
+        }
         if(t!=null){
             g.text(font,"CREW "+t.builderWorkerIds().size()+"/"+t.crewTarget(),18,274,
                     TEXT,false);
@@ -645,7 +780,7 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
         if(page==Page.RULES){
             g.text(font,"SAVED MATERIAL RULES - CLICK TO EDIT / RESET",
                     SIDE+15,80,TEXT,false);
-            if(t.builderMaterialRules().isEmpty())
+            if(t==null||t.builderMaterialRules().isEmpty())
                 g.text(font,"No substitutions or ignored materials yet.",
                         SIDE+17,151,MUTED,false);
             return;
@@ -700,10 +835,10 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
                 Math.max(1,(rows.size()+column-1)/column),SIDE+18,panelHeight-119,MUTED,false);
         g.text(font,"WHITE unchecked   GREEN enough   YELLOW partial   RED none",
                 SIDE+16,panelHeight-15,TEXT,false);
-        if(!t.problem().isBlank())g.text(font,shorten("STATUS: "+t.problem(),93),
-                SIDE+16,panelHeight-128,YELLOW,false);
-        else if(!notice.isBlank())g.text(font,shorten(notice,93),
+        if(!notice.isBlank())g.text(font,fit(notice,panelWidth-SIDE-32),
                 SIDE+16,panelHeight-128,MUTED,false);
+        else if(!t.problem().isBlank())g.text(font,fit("STATUS: "+t.problem(),panelWidth-SIDE-32),
+                SIDE+16,panelHeight-128,YELLOW,false);
     }
     private static String shorten(String s,int max){
         return s.length()<=max?s:s.substring(0,Math.max(0,max-1))+"…";

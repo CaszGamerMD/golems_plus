@@ -43,11 +43,16 @@ public final class StationSettingsNetworking {
     }
 
     public static void initialize() {
+        com.caszgamermd.golemsplus.builder.BuilderDiagnostics.initialize();
         PayloadTypeRegistry.serverboundPlay().register(Change.TYPE,Change.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Change.TYPE,(payload,context) ->
                 context.server().execute(() -> apply(context.player(),payload)));
     }
     private static void reply(ServerPlayer p, String message) {
+        if(p.containerMenu instanceof WorkerStationMenu menu&&menu.isBuilderTable()){
+            com.caszgamermd.golemsplus.builder.BuilderDiagnostics.send(p,menu.stationPos(),message);
+            return;
+        }
         p.sendSystemMessage(Component.literal("[Job Block] " + message));
     }
     private static String validatedItem(String name) {
@@ -120,6 +125,30 @@ public final class StationSettingsNetworking {
                                 (net.minecraft.server.level.ServerLevel)player.level(),
                                 table);
                 reply(player,result);
+                return;
+            }
+            case "builder_debug" -> {
+                if(!table.isBuilder())return;
+                var world=(net.minecraft.server.level.ServerLevel)player.level();
+                var report=new StringBuilder("Planner: ").append(table.problem());
+                for(var id:table.builderWorkerIds()){
+                    report.append("\n");
+                    if(world.getEntity(id) instanceof com.caszgamermd.golemsplus.builder.BuilderGolem worker)
+                        report.append(worker.getName().getString()).append(": ").append(
+                                com.caszgamermd.golemsplus.builder.BuilderBuildService.debugStatus(world,worker));
+                    else report.append("Unloaded Builder: ").append(id)
+                            .append(" last position=").append(table.builderLastPosition(id));
+                }
+                reply(player,report.toString());
+                return;
+            }
+            case "builder_height_delta" -> {
+                if(!table.isBuilder()||Math.abs(change.amount())!=1)return;
+                done=table.setBuilderStartY(player.getUUID(),table.builderStartY()+change.amount());
+                reply(player,done
+                        ?com.caszgamermd.golemsplus.builder.BuilderBuildService.refreshPlantFilter(
+                                (net.minecraft.server.level.ServerLevel)player.level(),table)
+                        :"Set a valid world Y before starting the job.");
                 return;
             }
             case "builder_height_y" -> {
