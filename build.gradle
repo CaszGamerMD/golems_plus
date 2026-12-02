@@ -18,7 +18,7 @@ fabricApi {
         createSourceSet = true
         modId = "golems_plus_gametest"
         enableGameTests = true
-        enableClientGameTests = false
+        enableClientGameTests = true
         eula = true
     }
 }

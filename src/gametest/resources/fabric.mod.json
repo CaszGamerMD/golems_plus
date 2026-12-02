@@ -34,6 +34,9 @@
       "com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest",
       "com.caszgamermd.golemsplus.builder.BuilderTpsWatchdogGameTest",
       "com.caszgamermd.golemsplus.builder.BuilderValidSkipGameTest"
+    ],
+    "fabric-client-gametest": [
+      "com.caszgamermd.golemsplus.builder.BuilderPlannerClientGameTest"
     ]
   }
 }

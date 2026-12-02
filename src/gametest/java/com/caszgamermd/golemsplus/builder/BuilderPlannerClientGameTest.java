@@ -1,0 +1,173 @@
+package com.caszgamermd.golemsplus.builder;
+
+import com.caszgamermd.golemsplus.world.WorkerStationBlockEntity;
+import com.caszgamermd.golemsplus.world.WorksiteContent;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.UUID;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
+import org.lwjgl.glfw.GLFW;
+
+/** Real client UI, integrated server, simulated pointer and keyboard.
+ * Only the fixture world and captured hologram are injected; the planner
+ * itself is opened via a normal block interaction and all subsequent
+ * configuration is performed by clicking rendered widgets.
+ */
+@SuppressWarnings("UnstableApiUsage")
+public final class BuilderPlannerClientGameTest implements FabricClientGameTest {
+    private static final BlockPos TABLE=new BlockPos(0,200,2);
+    private static final BlockPos CRATE=new BlockPos(2,200,1);
+    private static final BlockPos ORIGIN=new BlockPos(5,200,5);
+    private static void require(boolean value,String message){
+        if(!value)throw new AssertionError(message);
+    }
+    private static WorkerStationBlockEntity table(net.minecraft.server.MinecraftServer server){
+        return (WorkerStationBlockEntity)server.overworld().getBlockEntity(TABLE);
+    }
+    private static void click(ClientGameTestContext context,String label){
+        double[] xy=context.computeOnClient(mc->{
+            var screen=mc.gui.screen();
+            require(screen instanceof BuilderPlannerScreen,"Planner not open: "+screen);
+            var button=screen.children().stream().filter(Button.class::isInstance)
+                    .map(Button.class::cast)
+                    .filter(b->b.getMessage().getString().equals(label)).findFirst()
+                    .orElseThrow(()->new AssertionError("Missing button "+label));
+            require(button.active&&button.visible,"Disabled button: "+label);
+            var window=mc.getWindow();
+            require(button.getX()>=0&&button.getY()>=0
+                    &&button.getX()+button.getWidth()<=window.getGuiScaledWidth()
+                    &&button.getY()+button.getHeight()<=window.getGuiScaledHeight(),
+                    "Button clipped: "+label);
+            return new double[]{
+                (button.getX()+button.getWidth()/2.0)*window.getScreenWidth()/window.getGuiScaledWidth(),
+                (button.getY()+button.getHeight()/2.0)*window.getScreenHeight()/window.getGuiScaledHeight()};
+        });
+        context.getInput().setCursorPos(xy[0],xy[1]);
+        context.getInput().pressMouse(0);
+        context.waitTicks(8);
+        System.out.println("[PLANNER UI CLICK] "+label);
+    }
+    private static void open(ClientGameTestContext context){
+        context.getInput().lookAt(TABLE);
+        context.waitTicks(3);
+        context.getInput().pressMouse(1);
+        context.waitForScreen(BuilderPlannerScreen.class);
+        context.waitTicks(8);
+    }
+    private static void upload(ClientGameTestContext context,byte[] data){
+        context.runOnClient(mc->{
+            UUID token=UUID.randomUUID();
+            int count=(data.length+BuilderUploadNetworking.PART_SIZE-1)/BuilderUploadNetworking.PART_SIZE;
+            for(int i=0;i<count;i++){
+                int start=i*BuilderUploadNetworking.PART_SIZE;
+                ClientPlayNetworking.send(new BuilderUploadNetworking.Piece(TABLE,token,i,count,data.length,
+                        ORIGIN,0,0,"Client planner fixture",true,java.util.Arrays.copyOfRange(data,start,
+                        Math.min(data.length,start+BuilderUploadNetworking.PART_SIZE))));
+            }
+        });
+        context.waitTicks(15);
+    }
+    @Override public void runTest(ClientGameTestContext context){
+        try(var game=context.worldBuilder().create()){
+            var server=game.getServer();
+            server.runCommand("gamemode creative @a");
+            server.runCommand("fill -4 199 -4 12 199 12 minecraft:stone");
+            server.runCommand("fill -4 200 -4 12 203 12 minecraft:air");
+            server.runCommand("tp @a 0.5 200 0.5");
+            server.runOnServer(s->{
+                var level=s.overworld();
+                level.setBlock(TABLE,WorksiteContent.BUILDER_TABLE.defaultBlockState(),3);
+                level.setBlock(CRATE,WorksiteContent.CREATIVE_CRATE.defaultBlockState(),3);
+            });
+            context.runOnClient(mc->mc.options.guiScale().set(2));
+            context.getInput().resizeWindow(1600,1000);
+            context.waitTicks(30);
+            game.getClientLevel().waitForChunksRender();
+            open(context);
+            context.takeScreenshot("01-empty-planner");
+            var blocks=new ArrayList<LitematicFileReader.Block>();
+            blocks.add(new LitematicFileReader.Block(5,199,5,"minecraft:gold_block"));
+            for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
+                blocks.add(new LitematicFileReader.Block(x,200,z,"minecraft:smooth_stone"));
+            byte[] bytes=BuilderPlacementSnapshot.encode("Client planner fixture",blocks,List.of());
+            upload(context,bytes);
+            require(server.computeOnServer(s->table(s).builderJobs().size()==1),"Import failed");
+            click(context,"Y+ UP");
+            require(server.computeOnServer(s->table(s).builderHeightMode()==1),"Y+ click did not change server state");
+            click(context,"Y + 1");
+            require(server.computeOnServer(s->table(s).builderStartY()==201),"Y increment not applied");
+            click(context,"Y - 1");
+            require(server.computeOnServer(s->table(s).builderStartY()==200),"Y decrement not applied");
+            click(context,"Y- DOWN");
+            require(server.computeOnServer(s->table(s).builderHeightMode()==2),"Y- click not applied");
+            click(context,"ALL");
+            require(server.computeOnServer(s->table(s).builderHeightMode()==0),"ALL click not applied");
+            click(context,"Y+ UP");
+            click(context,"IGNORE CROPS/PLANTS: OFF");
+            require(server.computeOnServer(s->table(s).builderIgnorePlants()),"Crop checkbox not applied");
+            upload(context,bytes);
+            require(server.computeOnServer(s->table(s).builderJobs().size()==1
+                    &&table(s).builderHeightMode()==1),"Duplicate upload altered job or scope");
+            click(context,"PREVIEW");
+            context.takeScreenshot("02-configured-planner");
+            click(context,"DEBUG");
+            context.takeScreenshot("03-debug");
+            click(context,"CHAT: OFF");
+            click(context,"CHAT: ON");
+            click(context,"REFRESH");
+            click(context,"BACK");
+            context.getInput().resizeWindow(1280,800);
+            context.waitTicks(10);
+            context.takeScreenshot("04-compact-planner");
+            click(context,"STORAGE");
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitForScreen(null);
+            context.getInput().lookAt(CRATE);
+            context.waitTicks(3);
+            context.getInput().pressMouse(1);
+            context.waitTicks(8);
+            require(server.computeOnServer(s->CRATE.equals(table(s).builderMaterialStorage())),"Actual storage click failed");
+            open(context);
+            server.runOnServer(s->{
+                var player=s.getPlayerList().getPlayers().getFirst();
+                var mob=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,s.overworld());
+                mob.assign(TABLE,player.getUUID());
+                mob.setPos(3.5,200,3.5);
+                s.overworld().addFreshEntity(mob);
+                require(table(s).registerBuilderWorker(mob.getUUID()),"Fixture worker registration failed");
+            });
+            context.waitTicks(8);
+            click(context,"START");
+            require(server.computeOnServer(s->table(s).activeOrder()!=null
+                    ||table(s).phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE),
+                    "Start click did not start a real job");
+            context.takeScreenshot("05-started");
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitForScreen(null);
+            boolean complete=false;
+            for(int i=0;i<60;i++){
+                context.waitTicks(20);
+                if(server.computeOnServer(s->table(s).phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE)){
+                    complete=true;break;
+                }
+            }
+            require(complete,"Real construction failed to finish");
+            require(server.computeOnServer(s->{
+                var level=s.overworld();
+                if(!level.getBlockState(new BlockPos(5,199,5)).is(Blocks.STONE))return false;
+                for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
+                    if(!level.getBlockState(new BlockPos(x,200,z)).is(Blocks.SMOOTH_STONE))return false;
+                return true;
+            }),"Physical build incorrect or excluded basement altered");
+            open(context);
+            context.takeScreenshot("06-complete");
+            System.out.println("[PLANNER CLIENT PASS] rendered UI, mouse clicks, real network and physical build");
+        }catch(Exception e){throw new RuntimeException("Planner client scenario failed",e);}
+    }
+}
