@@ -173,24 +173,41 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
     private static boolean domeBuild(){
         return "true".equals(System.getenv("GOLEMS_CLIENT_DOME_BUILD"));
     }
-    private static int physicalDomeCount(net.minecraft.server.level.ServerLevel level,
-            List<BuilderConstructionPlan.Step> steps){
-        int count=0;
+    private record DomeCell(BlockPos pos,net.minecraft.world.level.block.state.BlockState state){}
+    private static List<DomeCell> domeCells(List<BuilderConstructionPlan.Step> steps){
+        var cells=new ArrayList<DomeCell>();
         for(var step:steps){
             if(step.ignorePlant())continue;
-            var expected=BuilderBlockResolver.resolve(step.encodedState(),
-                    BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
-            if(expected!=null&&BuilderPlacementState.matches(level.getBlockState(
-                    new BlockPos(step.x(),step.y(),step.z())),expected.state()))count++;
+            var expected=BuilderBlockResolver.resolve(step.encodedState(),BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+            require(expected!=null,"Unresolved dome block: "+step.encodedState());
+            cells.add(new DomeCell(new BlockPos(step.x(),step.y(),step.z()),expected.state()));
             if(step.companion()!=null){
                 var part=step.companion();
-                var state=BuilderBlockResolver.resolve(part.encodedState(),
-                        BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
-                if(state!=null&&BuilderPlacementState.matches(level.getBlockState(
-                        BuilderMultiblock.position(part)),state.state()))count++;
+                var state=BuilderBlockResolver.resolve(part.encodedState(),BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+                require(state!=null,"Unresolved dome companion: "+part.encodedState());
+                cells.add(new DomeCell(BuilderMultiblock.position(part),state.state()));
             }
         }
+        return List.copyOf(cells);
+    }
+    private static int physicalDomeCount(net.minecraft.server.level.ServerLevel level,List<DomeCell> cells){
+        int count=0;
+        for(var cell:cells)
+            if(BuilderPlacementState.matches(level.getBlockState(cell.pos()),cell.state()))count++;
         return count;
+    }
+    private record DomeSample(long tick,int done,int cleared,int unresolved,boolean complete,
+            String problem,List<net.minecraft.world.phys.Vec3> positions){}
+    private static DomeSample domeSample(net.minecraft.server.MinecraftServer s,List<BuilderGolem> workers){
+        var t=table(s);
+        return new DomeSample(s.overworld().getGameTime(),t.builderWorkDone(),t.builderClearCursor(),
+                t.builderUnresolved(),t.phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE,
+                t.problem(),workers.stream().map(BuilderGolem::position).toList());
+    }
+    private static boolean crewMoved(DomeSample a,DomeSample b){
+        for(int i=0;i<a.positions().size();i++)
+            if(a.positions().get(i).distanceToSqr(b.positions().get(i))>=.0625)return true;
+        return false;
     }
     /** The original user's Dome, checksum-verified by BuilderDomeFixture.
      * Never prefill the destination with its blocks; only the ground and
@@ -220,6 +237,8 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                     .mapToInt(step->step.companion()==null?1:2).sum();
             require(required==3493,"Dome required count changed: "+required);
             require(plan.unsupported().isEmpty(),"Unsupported dome states: "+plan.unsupported());
+            var cells=server.computeOnServer(s->domeCells(plan.steps()));
+            require(cells.size()==required,"Dome audit size mismatch");
             System.out.println("[DOME CLIENT FIXTURE] occupied=3537 required="+required
                     +" bounds=8,200,8 through "+east+","+top+","+south+" anchor="+anchor);
             server.runCommand("gamemode creative @a");
@@ -261,16 +280,28 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                             .invoke(manager,placement);
                 }catch(Exception ex){throw new IllegalStateException("Original dome placement failed",ex);}
             });
-            context.waitFor(mc->{
-                try{
-                    var ghost=Class.forName("fi.dy.masa.litematica.world.SchematicWorldHandler")
-                            .getMethod("getSchematicWorld").invoke(null);
-                    if(!(ghost instanceof net.minecraft.world.level.BlockGetter g))return false;
-                    for(var b:schematic.blocks())
-                        if(g.getBlockState(anchor.offset(b.x(),b.y(),b.z())).isAir())return false;
-                    return true;
-                }catch(Exception ex){throw new IllegalStateException(ex);}
-            });
+            long hologramBegan=System.nanoTime();
+            int loaded=0;
+            System.out.println("[DOME STAGE] waiting for hologram");
+            for(int attempt=0;attempt<240;attempt++){
+                loaded=context.computeOnClient(mc->{
+                    try{
+                        var ghost=Class.forName("fi.dy.masa.litematica.world.SchematicWorldHandler")
+                                .getMethod("getSchematicWorld").invoke(null);
+                        if(!(ghost instanceof net.minecraft.world.level.BlockGetter g))return 0;
+                        int count=0;
+                        for(var b:schematic.blocks())
+                            if(!g.getBlockState(anchor.offset(b.x(),b.y(),b.z())).isAir())count++;
+                        return count;
+                    }catch(Exception ex){throw new IllegalStateException(ex);}
+                });
+                if(loaded==schematic.blocks().size())break;
+                if(attempt%10==0)System.out.println("[DOME HOLOGRAM] loaded="+loaded+"/"+schematic.blocks().size());
+                if(System.nanoTime()-hologramBegan>=120_000_000_000L)break;
+                context.waitTicks(20);
+            }
+            require(loaded==schematic.blocks().size(),"Dome hologram incomplete: "+loaded+"/"+schematic.blocks().size());
+            System.out.println("[DOME STAGE] hologram ready; configuring Planner");
             context.getInput().lookAt(center);
             context.takeScreenshot("dome-01-hologram");
             open(context);
@@ -294,6 +325,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.waitTicks(8);
             require(server.computeOnServer(s->CRATE.equals(table(s).builderMaterialStorage())),"Dome crate link failed");
             open(context);
+            var workers=new ArrayList<BuilderGolem>();
             server.runOnServer(s->{
                 var player=s.getPlayerList().getPlayers().getFirst();
                 for(int i=0;i<4;i++){
@@ -302,10 +334,11 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                     worker.setPos(3.5+i%2,200,3.5+i/2);
                     s.overworld().addFreshEntity(worker);
                     require(table(s).registerBuilderWorker(worker.getUUID()),"Dome worker registration failed");
+                    workers.add(worker);
                 }
             });
             context.waitTicks(8);
-            require(server.computeOnServer(s->physicalDomeCount(s.overworld(),plan.steps()))==0,
+            require(server.computeOnServer(s->physicalDomeCount(s.overworld(),cells))==0,
                     "Dome destination was not empty before Start");
             click(context,"START");
             require(server.computeOnServer(s->table(s).activeOrder()!=null),"Dome Start UI failed");
@@ -313,34 +346,70 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
             context.waitForScreen(null);
             context.getInput().lookAt(center);
-            int best=0,lastClear=-1,lastProgress=0,nextMilestone=25,built=0;
+            int best=0,built=0,nextMilestone=25;
+            long began=System.nanoTime(),lastSampleAt=began,lowTpsSince=-1;
+            var previous=server.computeOnServer(s->domeSample(s,workers));
+            long initialTick=previous.tick(),lastWorkTick=initialTick,lastActiveTick=initialTick;
+            int bestDone=previous.done(),bestClear=previous.cleared();
             boolean complete=false;
-            long began=System.nanoTime();
-            // 24,000 ticks = 20 minutes at ordinary 20 TPS. Stop a
-            // truly stagnant run rather than burning the entire CI budget.
-            for(int tick=100;tick<=24000;tick+=100){
-                context.waitTicks(100);
-                built=server.computeOnServer(s->physicalDomeCount(s.overworld(),plan.steps()));
-                int cleared=server.computeOnServer(s->table(s).builderClearCursor());
-                if(built>best||cleared>lastClear){lastProgress=tick;best=Math.max(best,built);lastClear=cleared;}
-                if(tick%200==0)System.out.println("[DOME CLIENT PROGRESS] "+built+"/"+required
-                        +" clear="+cleared+" tick="+tick+" problem="+server.computeOnServer(s->table(s).problem()));
-                if(built*100>=required*nextMilestone&&nextMilestone<=75){
-                    context.takeScreenshot("dome-progress-"+nextMilestone);
-                    nextMilestone+=25;
+            String stop="wall/tick construction limit";
+            System.out.println("[DOME STAGE] construction monitoring started");
+            for(int sample=1;sample<=1200;sample++){
+                context.waitTicks(20);
+                var now=server.computeOnServer(s->domeSample(s,workers));
+                long clock=System.nanoTime(),tick=now.tick()-initialTick;
+                double tps=(now.tick()-previous.tick())*1_000_000_000.0/Math.max(1,clock-lastSampleAt);
+                if(tps<15){if(lowTpsSince<0)lowTpsSince=lastSampleAt;}else lowTpsSince=-1;
+                if(now.done()>bestDone||now.cleared()>bestClear){
+                    lastWorkTick=now.tick();lastActiveTick=now.tick();
+                    bestDone=Math.max(bestDone,now.done());bestClear=Math.max(bestClear,now.cleared());
                 }
-                if(server.computeOnServer(s->table(s).phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE)){
-                    complete=true;break;
+                if(crewMoved(previous,now))lastActiveTick=now.tick();
+                if(sample%10==0||now.complete()){
+                    built=server.computeOnServer(s->physicalDomeCount(s.overworld(),cells));
+                    if(built>best){best=built;lastWorkTick=now.tick();lastActiveTick=now.tick();}
+                    System.out.println("[DOME CLIENT PROGRESS] "+built+"/"+required+" ledger="+now.done()
+                            +" clear="+now.cleared()+" unresolved="+now.unresolved()+" tick="+tick
+                            +" tps="+String.format(java.util.Locale.ROOT,"%.1f",tps)+" problem="+now.problem());
+                    if(built*100>=required*nextMilestone&&nextMilestone<=75){
+                        context.takeScreenshot("dome-progress-"+nextMilestone);nextMilestone+=25;
+                    }
                 }
-                if(tick-lastProgress>=2400)break;
+                if(now.complete()){complete=true;stop="planner complete";break;}
+                if(lowTpsSince>=0&&clock-lowTpsSince>=300_000_000_000L){stop="TPS below 15 for five minutes";break;}
+                if(now.tick()-lastActiveTick>=300){
+                    built=server.computeOnServer(s->physicalDomeCount(s.overworld(),cells));
+                    if(built>best){best=built;lastWorkTick=now.tick();lastActiveTick=now.tick();}
+                    else {stop="all crew stationary and no work progress for 300 ticks";break;}
+                }
+                if(now.tick()-lastWorkTick>=2400){stop="no net work progress for 2400 ticks despite crew motion";break;}
+                if(tick>=24000||clock-began>=1_200_000_000_000L)break;
+                previous=now;lastSampleAt=clock;
             }
-            context.takeScreenshot("dome-05-final-world");
-            open(context);
-            context.takeScreenshot("dome-06-final-planner");
-            click(context,"DEBUG");
-            context.takeScreenshot("dome-07-final-debug");
-            require(complete&&built==required,"Dome stopped: physical="+built+"/"+required
-                    +" complete="+complete+" best="+best+" problem="+server.computeOnServer(s->table(s).problem()));
+            built=server.computeOnServer(s->physicalDomeCount(s.overworld(),cells));
+            var finalSample=server.computeOnServer(s->domeSample(s,workers));
+            System.out.println("[DOME CLIENT RESULT] reason="+stop+" physical="+built+"/"+required
+                    +" complete="+complete+" best="+Math.max(best,built)+" ledger="+finalSample.done()
+                    +" clear="+finalSample.cleared()+" unresolved="+finalSample.unresolved()
+                    +" ticks="+(finalSample.tick()-initialTick)+" elapsedMs="+((System.nanoTime()-began)/1_000_000)
+                    +" problem="+finalSample.problem());
+            for(String trace:server.computeOnServer(s->workers.stream().map(worker->
+                    worker.getName().getString()+" alive="+worker.isAlive()+" pos="+worker.position()
+                    +" claim="+table(s).claimedStep(worker.getUUID())+" clearClaim="+table(s).builderClearClaim(worker.getUUID())
+                    +" trace="+table(s).builderClaimDebug(worker.getUUID())).toList()))
+                System.out.println("[DOME CREW] "+trace);
+            try{
+                context.takeScreenshot("dome-05-final-world");
+                open(context);
+                context.takeScreenshot("dome-06-final-planner");
+                click(context,"DEBUG");
+                context.takeScreenshot("dome-07-final-debug");
+            }catch(Exception|AssertionError evidenceError){
+                System.out.println("[DOME EVIDENCE ERROR] "+evidenceError);
+                if(complete&&built==required)throw evidenceError;
+            }
+            require(complete&&built==required,"Dome stopped: "+stop+" physical="+built+"/"+required
+                    +" complete="+complete+" problem="+finalSample.problem());
             System.out.println("[PLANNER DOME BUILD PASS] actual="+built+"/"+required+" crew=4 elapsedMs="
                     +((System.nanoTime()-began)/1_000_000));
             System.out.println("[LITEMATICA CLIENT PASS] original Dome imported and built");
