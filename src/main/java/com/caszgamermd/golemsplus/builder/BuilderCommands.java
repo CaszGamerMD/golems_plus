@@ -89,11 +89,16 @@ public final class BuilderCommands {
     private static int preview(ServerPlayer player){
         return previewFromStation(player,nearest(player));
     }
+    private static void previewReply(ServerPlayer player,WorkerStationBlockEntity table,String message){
+        if(table!=null&&player.containerMenu instanceof com.caszgamermd.golemsplus.world.WorkerStationMenu menu
+                &&menu.isBuilderTable()&&menu.stationPos().equals(table.getBlockPos()))
+            BuilderDiagnostics.send(player,table.getBlockPos(),message);
+        else player.sendSystemMessage(Component.literal(message));
+    }
     public static int previewFromStation(ServerPlayer player,WorkerStationBlockEntity table){
         if(table==null||!table.canConfigure(player.getUUID())
                 ||!table.hasPlacedSchematic()){
-            player.sendSystemMessage(Component.literal(
-                    "First select a Litematica placement and run /golems_use_placement (client command)."));
+            previewReply(player,table,"First select a Litematica placement and import it.");
             return 0;
         }
         try{
@@ -110,25 +115,26 @@ public final class BuilderCommands {
                     BuildSite.Mirror.values()[table.builderMirror()]);
             var plan=BuilderConstructionPlan.create(schematic,site,
                     table.builderIgnorePlants());
+            var scoped=BuilderMaterialRules.apply(plan.steps(),table.builderMaterialRules(),
+                    table.builderStartY(),table.builderHeightMode(),site.rotation(),site.mirror());
+            var required=BuilderMaterialDemand.requiredMaterials(scoped);
             if(table.builderRequired().isEmpty()&&table.activeOrder()==null)
-                table.setBuilderMaterialsForFile(table.builderFile(),plan.required());
-            player.sendSystemMessage(Component.literal("[Builder preview] "+
-                    plan.steps().size()+" blocks at "+origin+
-                    "; unsupported types: "+plan.unsupported().size()));
-            plan.required().entrySet().stream().sorted(Map.Entry.comparingByKey())
-                    .limit(20).forEach(e->player.sendSystemMessage(Component.literal(
-                            "  "+e.getValue()+" × "+e.getKey())));
-            if(!plan.unsupported().isEmpty())
-                player.sendSystemMessage(Component.literal(
-                        "Unsupported states will block their individual steps: "+
-                        plan.unsupported().stream().limit(8).toList()));
-            else
-                player.sendSystemMessage(Component.literal(table.warehouse()==null
-                        ? "Ready. To auto-supply, link a Rack Computer by using a linked Warehouse Scanner on this Planning Table. Then press Start Build."
-                        : "Ready. Warehouse linked. Press Start Build: one Builder will collect real shulker supplies from the warehouse output PTP."));
+                table.setBuilderMaterialsForFile(table.builderFile(),required);
+            var report=new StringBuilder("[Builder preview] ")
+                    .append(scoped.stream().filter(s->!s.ignorePlant()).count())
+                    .append(" included steps at ").append(origin)
+                    .append("; world Y=").append(table.builderStartY())
+                    .append("; mode=").append(switch(table.builderHeightMode()){
+                        case 1->"UP";case 2->"DOWN";default->"ALL";})
+                    .append("; unsupported types: ").append(plan.unsupported().size());
+            required.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                    .limit(20).forEach(e->report.append("\n  ").append(e.getValue()).append(" × ").append(e.getKey()));
+            if(!plan.unsupported().isEmpty())report.append("\nUnsupported states: ")
+                    .append(plan.unsupported().stream().limit(8).toList());
+            previewReply(player,table,report.toString());
             return 1;
         }catch(Exception ex){
-            player.sendSystemMessage(Component.literal("Preview failed: "+ex.getMessage()));
+            previewReply(player,table,"Preview failed: "+ex.getMessage());
             return 0;
         }
     }

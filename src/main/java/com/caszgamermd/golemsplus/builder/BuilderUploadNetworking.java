@@ -77,10 +77,6 @@ public final class BuilderUploadNetworking {
     private static void notify(ServerPlayer player,BlockPos table,String message){
         BuilderDiagnostics.send(player,table,message);
     }
-    private static boolean sameCells(java.util.List<LitematicFileReader.Block> a,
-            java.util.List<LitematicFileReader.Block> b){
-        return a.size()==b.size()&&(a.equals(b)||new java.util.HashSet<>(a).equals(new java.util.HashSet<>(b)));
-    }
     private static void accept(ServerPlayer player,Piece p){
         UUID uuid=player.getUUID();
         if(!(player.level().getBlockEntity(p.table()) instanceof WorkerStationBlockEntity table)
@@ -149,8 +145,7 @@ public final class BuilderUploadNetworking {
                 if(!existing.startsWith(directory.normalize())||!Files.isRegularFile(existing))continue;
                 try{
                     var prior=BuilderPlacementSnapshot.read(existing);
-                    if(!sameCells(prior.blocks(),schematic.blocks())
-                            ||!sameCells(prior.airBlocks(),schematic.airBlocks()))continue;
+                    if(!BuilderPlacementSnapshot.sameGeometry(prior,schematic))continue;
                 }catch(java.io.IOException unreadable){continue;}
                 Files.deleteIfExists(saved);
                 if(table.activeOrder()==null&&table.selectedBuilderJob()!=i)table.selectBuilderJob(uuid,i);

@@ -32,6 +32,14 @@ public final class BuilderPlacementSnapshot {
     private static final int MAX_PALETTE=65_536;
     private BuilderPlacementSnapshot(){}
 
+    /** Compare the exact captured world geometry, not the display name,
+     * upload token or palette/iteration order. The decoder guarantees unique cells. */
+    public static boolean sameGeometry(LitematicFileReader.Schematic a,LitematicFileReader.Schematic b){
+        return sameCells(a.blocks(),b.blocks())&&sameCells(a.airBlocks(),b.airBlocks());
+    }
+    private static boolean sameCells(List<LitematicFileReader.Block> a,List<LitematicFileReader.Block> b){
+        return a.size()==b.size()&&(a.equals(b)||new java.util.HashSet<>(a).equals(new java.util.HashSet<>(b)));
+    }
     public static boolean isSnapshot(Path file){
         return file.getFileName().toString().endsWith(EXTENSION);
     }

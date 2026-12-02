@@ -11,6 +11,22 @@ import static org.junit.jupiter.api.Assertions.*;
  * rotation may be applied after the client captures a snapshot.
  */
 final class BuilderPlacementSnapshotTest {
+    @Test void duplicateGeometryIgnoresNamesAndOrderButNotChangedPlacement()throws Exception{
+        var stone=new LitematicFileReader.Block(1,64,2,"minecraft:stone");
+        var glass=new LitematicFileReader.Block(2,64,2,"minecraft:glass");
+        var air=new LitematicFileReader.Block(1,65,2,"minecraft:air");
+        var a=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("Original",List.of(stone,glass),List.of(air)));
+        var reordered=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("Reimport",List.of(glass,stone),List.of(air)));
+        var moved=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("Moved",List.of(
+                new LitematicFileReader.Block(3,64,2,"minecraft:stone"),glass),List.of(air)));
+        var noAir=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("No excavation",List.of(stone,glass),List.of()));
+        var changed=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("Changed",List.of(
+                new LitematicFileReader.Block(1,64,2,"minecraft:dirt"),glass),List.of(air)));
+        assertTrue(BuilderPlacementSnapshot.sameGeometry(a,reordered));
+        assertFalse(BuilderPlacementSnapshot.sameGeometry(a,moved));
+        assertFalse(BuilderPlacementSnapshot.sameGeometry(a,noAir));
+        assertFalse(BuilderPlacementSnapshot.sameGeometry(a,changed));
+    }
     @Test void worldPositionsRoundTripWithoutDoubleTransform()throws Exception{
         var blocks=List.of(
                 new LitematicFileReader.Block(-15,72,-24,

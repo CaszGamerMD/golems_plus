@@ -57,7 +57,8 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
             context.client().execute(()->{
                 var log=DEBUG_LOG.computeIfAbsent(report.table(),key->new ArrayList<>());
                 log.add(report.message());
-                while(log.size()>24)log.removeFirst();
+                while(log.size()>8)log.removeFirst();
+                while(DEBUG_LOG.size()>32)DEBUG_LOG.remove(DEBUG_LOG.keySet().iterator().next());
                 if(echoDebugChat&&context.client().player!=null)
                     context.client().player.sendSystemMessage(Component.literal("[Builder] "+report.message()));
                 if(context.client().screen instanceof BuilderPlannerScreen screen
@@ -99,8 +100,13 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
         for(String entry:out){
             for(String line:entry.split("\\n",-1)){
                 while(font.width(line)>available&&line.length()>1){
-                    int n=line.length();
-                    while(n>1&&font.width(line.substring(0,n))>available)n--;
+                    int low=1,high=line.length();
+                    while(low<high){
+                        int mid=(low+high+1)/2;
+                        if(font.width(line.substring(0,mid))<=available)low=mid;
+                        else high=mid-1;
+                    }
+                    int n=low;
                     int space=line.lastIndexOf(' ',n);
                     if(space>0)n=space;
                     wrapped.add(line.substring(0,n));line=line.substring(n).stripLeading();
@@ -719,7 +725,9 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
             debugScroll=Math.clamp(debugScroll,0,Math.max(0,lines.size()-visible));
             for(int i=debugScroll;i<Math.min(lines.size(),debugScroll+visible);i++)
                 g.text(font,lines.get(i),SIDE+15,119+(i-debugScroll)*11,TEXT,false);
-            g.text(font,"Scroll to read. Shift-right-click a golem to capture its report.",18,85,MUTED,false);
+            g.text(font,"Scroll to read",18,85,MUTED,false);
+            g.text(font,"Shift-right-click a golem",18,101,MUTED,false);
+            g.text(font,"to capture its report.",18,117,MUTED,false);
             return;
         }
         g.text(font,"ACTIVE / SAVED JOBS",16,73,MUTED,false);
