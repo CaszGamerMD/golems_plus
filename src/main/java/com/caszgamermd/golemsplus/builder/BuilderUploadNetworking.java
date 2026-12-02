@@ -77,7 +77,8 @@ public final class BuilderUploadNetworking {
     private static void notify(ServerPlayer player,BlockPos table,String message){
         BuilderDiagnostics.send(player,table,message);
     }
-    private static void accept(ServerPlayer player,Piece p){
+    // Shared with the mock-player workflow GameTest; all upload validation stays here.
+    static void accept(ServerPlayer player,Piece p){
         UUID uuid=player.getUUID();
         if(!(player.level().getBlockEntity(p.table()) instanceof WorkerStationBlockEntity table)
                 ||!table.canConfigure(uuid)||table.isTrader()

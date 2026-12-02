@@ -61,7 +61,8 @@ public final class StationSettingsNetworking {
                 ?id.toString():null;
     }
 
-    private static void apply(ServerPlayer player,Change change) {
+    /** Shared server-side action handler, including the real menu/owner authorization. */
+    public static void apply(ServerPlayer player,Change change) {
         // Critical: only the *currently opened* workstation can be edited.
         if(!(player.containerMenu instanceof WorkerStationMenu menu)
                 ||!menu.stationPos().equals(change.table)
