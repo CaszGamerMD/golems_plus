@@ -170,7 +170,185 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
         context.waitTicks(20);
         System.out.println("[LITEMATICA IMPORT CLICK] real placement list and capture");
     }
+    private static boolean domeBuild(){
+        return "true".equals(System.getenv("GOLEMS_CLIENT_DOME_BUILD"));
+    }
+    private static int physicalDomeCount(net.minecraft.server.level.ServerLevel level,
+            List<BuilderConstructionPlan.Step> steps){
+        int count=0;
+        for(var step:steps){
+            if(step.ignorePlant())continue;
+            var expected=BuilderBlockResolver.resolve(step.encodedState(),
+                    BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+            if(expected!=null&&BuilderPlacementState.matches(level.getBlockState(
+                    new BlockPos(step.x(),step.y(),step.z())),expected.state()))count++;
+            if(step.companion()!=null){
+                var part=step.companion();
+                var state=BuilderBlockResolver.resolve(part.encodedState(),
+                        BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+                if(state!=null&&BuilderPlacementState.matches(level.getBlockState(
+                        BuilderMultiblock.position(part)),state.state()))count++;
+            }
+        }
+        return count;
+    }
+    /** The original user's Dome, checksum-verified by BuilderDomeFixture.
+     * Never prefill the destination with its blocks; only the ground and
+     * the external workstation are fixture setup. All construction starts
+     * through the actual client GUI and is audited independently of the ledger. */
+    private static void runDome(ClientGameTestContext context){
+        try(var game=context.worldBuilder().create()){
+            var server=game.getServer();
+            var file=BuilderDomeFixture.unpack();
+            var schematic=LitematicFileReader.read(file);
+            require(schematic.blocks().size()==3537,"Unexpected source dome size");
+            var all=new ArrayList<LitematicFileReader.Block>(schematic.blocks());
+            all.addAll(schematic.airBlocks());
+            int minX=all.stream().mapToInt(LitematicFileReader.Block::x).min().orElseThrow();
+            int minY=all.stream().mapToInt(LitematicFileReader.Block::y).min().orElseThrow();
+            int minZ=all.stream().mapToInt(LitematicFileReader.Block::z).min().orElseThrow();
+            int maxX=all.stream().mapToInt(LitematicFileReader.Block::x).max().orElseThrow();
+            int maxY=all.stream().mapToInt(LitematicFileReader.Block::y).max().orElseThrow();
+            int maxZ=all.stream().mapToInt(LitematicFileReader.Block::z).max().orElseThrow();
+            BlockPos anchor=new BlockPos(8-minX,200-minY,8-minZ);
+            int east=8+maxX-minX,south=8+maxZ-minZ,top=200+maxY-minY;
+            BlockPos center=new BlockPos((8+east)/2,200+(top-200)/2,(8+south)/2);
+            var plan=server.computeOnServer(s->BuilderConstructionPlan.create(schematic,
+                    new BuildSite(anchor.getX(),anchor.getY(),anchor.getZ(),
+                            BuildSite.Rotation.NONE,BuildSite.Mirror.NONE),true));
+            int required=plan.steps().stream().filter(step->!step.ignorePlant())
+                    .mapToInt(step->step.companion()==null?1:2).sum();
+            require(required==3493,"Dome required count changed: "+required);
+            require(plan.unsupported().isEmpty(),"Unsupported dome states: "+plan.unsupported());
+            System.out.println("[DOME CLIENT FIXTURE] occupied=3537 required="+required
+                    +" bounds=8,200,8 through "+east+","+top+","+south+" anchor="+anchor);
+            server.runCommand("gamemode creative @a");
+            server.runCommand("tp @a 0.5 200 0.5");
+            server.runCommand("fill -5 199 -5 "+(east+4)+" 199 "+(south+4)+" minecraft:stone");
+            for(int y=200;y<=top+2;y++)
+                server.runCommand("fill -5 "+y+" -5 "+(east+4)+" "+y+" "+(south+4)+" minecraft:air");
+            server.runOnServer(s->{
+                var level=s.overworld();
+                level.setBlock(TABLE,WorksiteContent.BUILDER_TABLE.defaultBlockState(),3);
+                level.setBlock(CRATE,WorksiteContent.CREATIVE_CRATE.defaultBlockState(),3);
+            });
+            context.runOnClient(mc->mc.options.guiScale().set(2));
+            context.getInput().resizeWindow(1600,1000);
+            context.waitFor(mc->mc.level!=null
+                    &&mc.level.getBlockState(TABLE).is(WorksiteContent.BUILDER_TABLE));
+            context.runOnClient(mc->{
+                try{
+                    require(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("litematica"),
+                            "Dome scenario requires Litematica");
+                    var data=Class.forName("fi.dy.masa.litematica.data.DataManager");
+                    var folder=(java.nio.file.Path)data.getMethod("getSchematicsBaseDirectory").invoke(null);
+                    java.nio.file.Files.createDirectories(folder);
+                    var copied=folder.resolve("golems-client-original-dome.litematic");
+                    java.nio.file.Files.copy(file,copied,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    var holderClass=Class.forName("fi.dy.masa.litematica.data.SchematicHolder");
+                    var holder=holderClass.getMethod("getInstance").invoke(null);
+                    var loaded=holderClass.getMethod("getOrLoad",java.nio.file.Path.class).invoke(holder,copied);
+                    require(loaded!=null,"Litematica could not load original dome");
+                    var schematicClass=Class.forName("fi.dy.masa.litematica.schematic.LitematicaSchematic");
+                    var placementClass=Class.forName("fi.dy.masa.litematica.schematic.placement.SchematicPlacement");
+                    var placement=placementClass.getMethod("createFor",schematicClass,BlockPos.class,
+                            String.class,boolean.class,boolean.class)
+                            .invoke(null,loaded,anchor,"Original Dome",true,true);
+                    var manager=data.getMethod("getSchematicPlacementManager").invoke(null);
+                    manager.getClass().getMethod("addSchematicPlacement",placementClass,boolean.class)
+                            .invoke(manager,placement,false);
+                    manager.getClass().getMethod("setSelectedSchematicPlacement",placementClass)
+                            .invoke(manager,placement);
+                }catch(Exception ex){throw new IllegalStateException("Original dome placement failed",ex);}
+            });
+            context.waitFor(mc->{
+                try{
+                    var ghost=Class.forName("fi.dy.masa.litematica.world.SchematicWorldHandler")
+                            .getMethod("getSchematicWorld").invoke(null);
+                    if(!(ghost instanceof net.minecraft.world.level.BlockGetter g))return false;
+                    for(var b:schematic.blocks())
+                        if(g.getBlockState(anchor.offset(b.x(),b.y(),b.z())).isAir())return false;
+                    return true;
+                }catch(Exception ex){throw new IllegalStateException(ex);}
+            });
+            context.getInput().lookAt(center);
+            context.takeScreenshot("dome-01-hologram");
+            open(context);
+            click(context,"+ NEW JOB");
+            context.takeScreenshot("dome-02-picker");
+            click(context,"Original Dome @ "+anchor.toShortString());
+            context.waitTicks(20);
+            require(server.computeOnServer(s->table(s).builderJobs().size()==1),"Dome import failed");
+            click(context,"IGNORE CROPS/PLANTS: OFF");
+            require(server.computeOnServer(s->table(s).builderIgnorePlants()),"Dome vegetation filter failed");
+            click(context,"PREVIEW");
+            for(int i=1;i<4;i++)click(context,"CREW +");
+            require(server.computeOnServer(s->table(s).crewTarget()==4),"Dome crew configuration failed");
+            context.takeScreenshot("dome-03-configured");
+            click(context,"STORAGE");
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitForScreen(null);
+            context.getInput().lookAt(CRATE);
+            context.waitTicks(3);
+            context.getInput().pressMouse(1);
+            context.waitTicks(8);
+            require(server.computeOnServer(s->CRATE.equals(table(s).builderMaterialStorage())),"Dome crate link failed");
+            open(context);
+            server.runOnServer(s->{
+                var player=s.getPlayerList().getPlayers().getFirst();
+                for(int i=0;i<4;i++){
+                    var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,s.overworld());
+                    worker.assign(TABLE,player.getUUID());
+                    worker.setPos(3.5+i%2,200,3.5+i/2);
+                    s.overworld().addFreshEntity(worker);
+                    require(table(s).registerBuilderWorker(worker.getUUID()),"Dome worker registration failed");
+                }
+            });
+            context.waitTicks(8);
+            require(server.computeOnServer(s->physicalDomeCount(s.overworld(),plan.steps()))==0,
+                    "Dome destination was not empty before Start");
+            click(context,"START");
+            require(server.computeOnServer(s->table(s).activeOrder()!=null),"Dome Start UI failed");
+            context.takeScreenshot("dome-04-start");
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitForScreen(null);
+            context.getInput().lookAt(center);
+            int best=0,lastClear=-1,lastProgress=0,nextMilestone=25,built=0;
+            boolean complete=false;
+            long began=System.nanoTime();
+            // 24,000 ticks = 20 minutes at ordinary 20 TPS. Stop a
+            // truly stagnant run rather than burning the entire CI budget.
+            for(int tick=100;tick<=24000;tick+=100){
+                context.waitTicks(100);
+                built=server.computeOnServer(s->physicalDomeCount(s.overworld(),plan.steps()));
+                int cleared=server.computeOnServer(s->table(s).builderClearCursor());
+                if(built>best||cleared>lastClear){lastProgress=tick;best=Math.max(best,built);lastClear=cleared;}
+                if(tick%200==0)System.out.println("[DOME CLIENT PROGRESS] "+built+"/"+required
+                        +" clear="+cleared+" tick="+tick+" problem="+server.computeOnServer(s->table(s).problem()));
+                if(built*100>=required*nextMilestone&&nextMilestone<=75){
+                    context.takeScreenshot("dome-progress-"+nextMilestone);
+                    nextMilestone+=25;
+                }
+                if(server.computeOnServer(s->table(s).phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE)){
+                    complete=true;break;
+                }
+                if(tick-lastProgress>=2400)break;
+            }
+            context.takeScreenshot("dome-05-final-world");
+            open(context);
+            context.takeScreenshot("dome-06-final-planner");
+            click(context,"DEBUG");
+            context.takeScreenshot("dome-07-final-debug");
+            require(complete&&built==required,"Dome stopped: physical="+built+"/"+required
+                    +" complete="+complete+" best="+best+" problem="+server.computeOnServer(s->table(s).problem()));
+            System.out.println("[PLANNER DOME BUILD PASS] actual="+built+"/"+required+" crew=4 elapsedMs="
+                    +((System.nanoTime()-began)/1_000_000));
+            System.out.println("[LITEMATICA CLIENT PASS] original Dome imported and built");
+            System.out.println("[PLANNER CLIENT PASS] rendered UI, mouse clicks, real network and physical build");
+        }catch(Exception e){throw new RuntimeException("Original Dome client scenario failed",e);}
+    }
     @Override public void runTest(ClientGameTestContext context){
+        if(domeBuild()){runDome(context);return;}
         try(var game=context.worldBuilder().create()){
             var server=game.getServer();
             server.runCommand("gamemode creative @a");
