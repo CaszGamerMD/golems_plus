@@ -41,8 +41,8 @@ jobs:
           mkdir -p dist
           cp "${jars[0]}" dist/golems-plus-0.3.58-dev-live-test.jar
           sha256sum dist/*.jar > dist/SHA256SUMS.txt
-          printf 'Source commit: %s\nFabric Minecraft: 26.2\nLive testing snapshot; confined end rod recovery and deferred repairs. Full HAND reached 99.67%; broader integration is not passing.\n' \
-            "$SOURCE_SHA" > dist/BUILD-INFO.txt
+          printf '%s\n' "Source commit: $SOURCE_SHA" 'Fabric Minecraft: 26.2' \
+            'Live testing snapshot; confined end rod recovery and deferred repairs. Full HAND reached 99.67%; broader integration is not passing.' > dist/BUILD-INFO.txt
           jar tf dist/*.jar > "$RUNNER_TEMP/golems-jar-contents.txt"
           grep -Fq 'com/caszgamermd/golemsplus/world/EnhancedScaffoldingBlock.class' "$RUNNER_TEMP/golems-jar-contents.txt"
           grep -Fq 'data/golems_plus/recipe/enhanced_scaffolding.json' "$RUNNER_TEMP/golems-jar-contents.txt"
