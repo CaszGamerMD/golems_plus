@@ -70,6 +70,8 @@ public final class BuilderCrewRecoveryGameTest {
             }
             var a=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
             var b=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+            // Explicit legacy whole-crew barrier; modern hats use individual recovery.
+            a.setCreativeFlightEnabled(false);b.setCreativeFlightEnabled(false);
             BlockPos ap=depot.south(),bp=delayed?depot.east(8):depot.east();
             a.setPos(ap.getX()+.5,ap.getY(),ap.getZ()+.5);
             b.setPos(bp.getX()+.5,bp.getY(),bp.getZ()+.5);

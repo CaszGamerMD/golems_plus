@@ -59,6 +59,9 @@ public final class GolemBreakService {
                              BlockPos reservedChair, BlockPos table) {}
 
     private GolemBreakService() {}
+    public static boolean visiting(PathfinderMob mob){
+        Rest r=workers.get(mob);return r!=null&&r.visit!=Visit.NONE;
+    }
 
     private static BlockPos home(PathfinderMob mob) {
         if (mob instanceof BuilderGolem g) return g.home();
@@ -213,6 +216,7 @@ public final class GolemBreakService {
 
         long now = world.getGameTime();
         if (working) {
+            if(mob instanceof BuilderGolem builder)builder.endBreakRoomWalking();
             if (!rest.working && rest.ready) {
                 mob.addEffect(new MobEffectInstance(MobEffects.SPEED, 3600, 0));
                 rest.ready = false;
@@ -224,6 +228,12 @@ public final class GolemBreakService {
             return;
         }
         rest.working = false;
+        if(mob instanceof BuilderGolem builder){
+            // Do not seize an active/paused construction return or cargo trip.
+            if(station.activeOrder()!=null||station.phase()==WorkerPhase.COMPLETE
+                    ||station.builderRecallRequested()||!builder.isEmpty()||builder.hasSupplyBox())return;
+            if(!builder.prepareBreakRoomWalking(world))return;
+        }
 
         if (rest.visit == Visit.NONE) {
             publish(mob, rest, false);

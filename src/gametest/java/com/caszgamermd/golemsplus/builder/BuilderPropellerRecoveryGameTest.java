@@ -166,9 +166,9 @@ public final class BuilderPropellerRecoveryGameTest {
         var owner=h.makeMockServerPlayerInLevel();var id=owner.getUUID();
         if(!table.claimIfUnowned(id)||!table.setCrewTarget(id,2)){h.fail("Crew setup failed");return;}
         var receiver=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
-        receiver.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
+        receiver.setPropellerEnabled(false); // pure physical walking transfer
         var donor=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
-        donor.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
+        donor.setPropellerEnabled(false);
         receiver.setPos(near.getX()+.5,near.getY(),near.getZ()+.5);
         donor.setPos(far.getX()+.5,far.getY(),far.getZ()+.5);
         // Register real entities without starting their idle return AI.
@@ -198,7 +198,7 @@ public final class BuilderPropellerRecoveryGameTest {
                     h.fail("Donor's reserved material was taken");return;
                 }
                 System.out.println("[CREW SURPLUS PASS] one real transfer, one reserved, remote rejected");h.succeed();
-            }else if(h.getTick()==150)h.fail("Donor did not walk into physical transfer range");
+            }else if(h.getTick()==150)h.fail("Donor did not walk into physical transfer range: donor="+donor.position()+" receiver="+receiver.position()+" route="+com.caszgamermd.golemsplus.worker.WorkerNavigation.debugStatus(donor));
         });
     }
 
@@ -239,7 +239,7 @@ public final class BuilderPropellerRecoveryGameTest {
             }
             if(h.getTick()%5==0&&!BuilderFlight.active(worker))
                 BuilderFlight.approachRoofWork(level,worker,target,true);
-            if(h.getTick()==590)h.fail("Roof ascent stalled feet="+worker.position()+" walked="+walked[0]+" flew="+flew[0]);
+            if(h.getTick()==590)h.fail("Roof ascent stalled feet="+worker.position()+" walked="+walked[0]+" flew="+flew[0]+" grounded="+worker.onGround()+" flight="+BuilderFlight.traceStatus(worker)+" nav="+com.caszgamermd.golemsplus.worker.WorkerNavigation.debugStatus(worker));
         });
     }
 

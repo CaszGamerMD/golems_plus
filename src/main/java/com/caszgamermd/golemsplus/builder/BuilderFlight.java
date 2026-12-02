@@ -52,7 +52,7 @@ public final class BuilderFlight {
                 +" retryAt="+f.retryAt;
     }
     public static boolean enabled(BuilderGolem worker) {
-        return worker.propellerEnabled();
+        return worker.propellerEnabled()&&!worker.breakRoomWalking();
     }
     public static boolean active(BuilderGolem worker) {
         return flights.containsKey(worker);

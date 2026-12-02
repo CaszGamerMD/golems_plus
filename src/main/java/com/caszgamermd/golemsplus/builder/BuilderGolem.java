@@ -41,6 +41,22 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
                     BuilderGolem.class,net.minecraft.network.syncher.EntityDataSerializers.BOOLEAN);
     private boolean propellerEnabled=true;
     private boolean creativeFlightEnabled=true;
+    private boolean breakRoomWalking;
+    public boolean breakRoomWalking(){return breakRoomWalking;}
+    public void endBreakRoomWalking(){breakRoomWalking=false;}
+    public boolean prepareBreakRoomWalking(ServerLevel level){
+        if(!creativeFlightEnabled||!propellerEnabled||breakRoomWalking)return true;
+        if(!isEmpty()||hasSupplyBox()||BuilderEmergencyEscape.active(this)
+                ||BuilderGrappleAccess.active(this)||BuilderScaffolding.isControllingMovement(this))return false;
+        if(BuilderFlight.moving(this))return false;
+        BlockPos at=blockPosition();
+        var nav=com.caszgamermd.golemsplus.worker.WorkerNavigation.surveyFloorHeight(level,at);
+        if(!Double.isFinite(nav)||Math.abs(getY()-nav)>.08
+                ||!com.caszgamermd.golemsplus.worker.WorkerNavigation.canStandOn(level,this,at)){
+            BuilderFlight.land(level,this,false);return false;
+        }
+        BuilderFlight.stop(this);breakRoomWalking=true;setNoGravity(false);return true;
+    }
     public boolean creativeFlightEnabled(){return creativeFlightEnabled;}
     /** Explicit compatibility mode for old propeller physics tests. */
     public void setCreativeFlightEnabled(boolean enabled){creativeFlightEnabled=enabled;}
@@ -255,6 +271,10 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         }
     }
     @Override public void tick(){
+        if(breakRoomWalking&&level() instanceof ServerLevel server
+                &&(!isEmpty()||hasSupplyBox()||!server.hasChunkAt(home)
+                    ||!(server.getBlockEntity(home) instanceof com.caszgamermd.golemsplus.world.WorkerStationBlockEntity table)
+                    ||table.activeOrder()!=null))endBreakRoomWalking();
         // Active attached ropes own physical motion until their safe
         // landing or recovery, EVEN if an old scaffold work plan still
         // exists. Previously Plan A WALK_FIRST could preempt a grapple

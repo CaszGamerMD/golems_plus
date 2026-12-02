@@ -255,7 +255,10 @@ public final class BuilderPropellerGameTest {
     @GameTest(structure="golems_plus_gametest:dome_arena",maxTicks=400,skyAccess=true)
     public void propellerWalksToRoofEdgeBeforeDescending(GameTestHelper h){
         var world=h.getLevel();
-        for(int x=3;x<=20;x++)for(int z=3;z<=20;z++)h.setBlock(x,1,z,Blocks.STONE);
+        for(int x=3;x<=20;x++)for(int z=3;z<=20;z++){
+            h.setBlock(x,1,z,Blocks.STONE);
+            for(int y=2;y<=10;y++)h.setBlock(x,y,z,Blocks.AIR);
+        }
         for(int x=7;x<=13;x++)for(int z=7;z<=13;z++)h.setBlock(x,6,z,Blocks.STONE);
         BlockPos start=h.absolutePos(new BlockPos(10,7,10));
         BlockPos depot=h.absolutePos(new BlockPos(5,2,5));
@@ -331,8 +334,11 @@ public final class BuilderPropellerGameTest {
         worker.setCreativeFlightEnabled(false);
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         world.addFreshEntity(worker);
+        boolean[] launched={false};
         h.onEachTick(()->{
-            if(h.getTick()==5&&!BuilderFlight.escapePocket(world,worker,start.east(6))){
+            if(!launched[0]&&h.getTick()>=5&&worker.onGround())
+                launched[0]=BuilderFlight.escapePocket(world,worker,start.east(6));
+            if(!launched[0]&&h.getTick()==45){
                 BlockPos landing=start.east().above(3);
                 h.fail("No collision-safe lift from the open pocket feet="+worker.position()
                         +" grounded="+worker.onGround()+" landing="+landing
@@ -340,7 +346,7 @@ public final class BuilderPropellerGameTest {
                         +" shaftClear="+BuilderFlight.clear(world,worker,Vec3.atBottomCenterOf(start.above(3)))
                         +" landingClear="+BuilderFlight.clear(world,worker,Vec3.atBottomCenterOf(landing)));return;
             }
-            if(h.getTick()>5&&!BuilderFlight.active(worker)&&worker.onGround()
+            if(launched[0]&&!BuilderFlight.active(worker)&&worker.onGround()
                     &&worker.getY()>=start.getY()+2.9){
                 if(BuilderGrappleAccess.active(worker)){
                     h.fail("Pocket escape used a grapple");return;

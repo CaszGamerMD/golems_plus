@@ -350,6 +350,8 @@ public final class BuilderRailTrafficGameTest {
         BlockPos depot=h.absolutePos(new BlockPos(1,2,0));
         BlockPos target=h.absolutePos(new BlockPos(4,2,4));
         BlockPos west=target.west();
+        level.setBlock(target,Blocks.AIR.defaultBlockState(),3);
+        level.setBlock(west.above(),Blocks.AIR.defaultBlockState(),3);
         String flat="minecraft:powered_rail[powered=false,shape=east_west,waterlogged=false]";
         String slope="minecraft:powered_rail[powered=false,shape=ascending_west,waterlogged=false]";
         var flatState=BuilderBlockResolver.resolve(flat,BuildSite.Rotation.NONE,
@@ -417,7 +419,9 @@ public final class BuilderRailTrafficGameTest {
                     ||!level.getBlockState(west.above()).isAir()
                     ||remainingRails!=1||remainingCobble!=1){
                 h.fail("Ramp job failed shape, cleanup, or payment: rails="
-                        +remainingRails+" cobble="+remainingCobble);
+                        +remainingRails+" cobble="+remainingCobble+" target="+level.getBlockState(target)
+                        +" west="+level.getBlockState(west)+" jig="+level.getBlockState(west.above())
+                        +" skipped="+table.builderValidSkipPositions());
                 return;
             }
             System.out.println("[BUILDER RAIL JIG JOB PASS] one paid ramp and recovered jig");

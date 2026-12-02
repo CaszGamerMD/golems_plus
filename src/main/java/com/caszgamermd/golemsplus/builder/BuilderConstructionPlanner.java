@@ -176,7 +176,8 @@ public final class BuilderConstructionPlanner {
                         ||stance.getY()==target.getY()+1
                         ||stance.getY()==target.getY()-1
                         ||stance.getY()==target.getY()-2)
-                &&exitAfterPlacement(world,builder,stance,target);
+                &&exitAfterPlacement(world,builder,stance,target)
+                &&lineOfSight(world,builder,stance,target);
     }
     /** Waterlogging modifies a PREEXISTING block rather than creating
      * new solid collision. Requiring an exit from a hypothetical fresh
@@ -222,7 +223,8 @@ public final class BuilderConstructionPlanner {
                     ||stance.getY()==target.getY()+1
                     ||stance.getY()==target.getY()-1
                     ||stance.getY()==target.getY()-2)
-                &&WorkerNavigation.canStandOn(world,builder,stance);
+                &&WorkerNavigation.canStandOn(world,builder,stance)
+                &&lineOfSight(world,builder,stance,target);
     }
 
     static double workReachFromFeet(BlockPos stance,BlockPos target){

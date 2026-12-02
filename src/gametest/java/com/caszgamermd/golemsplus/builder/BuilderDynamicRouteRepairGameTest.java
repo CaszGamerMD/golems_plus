@@ -28,20 +28,24 @@ public final class BuilderDynamicRouteRepairGameTest {
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         level.addFreshEntity(worker);
         boolean[] blocked={false},repaired={false},joined={false};
+        BlockPos[] blockedLanding={null},rejoinLanding={null};
         h.onEachTick(()->{
             if(h.getTick()<5)return;
             if(h.getTick()==5)worker.setOnGround(true);
             if(worker.onGround()&&!BuilderFlight.active(worker)){
-                if(!blocked[0]&&worker.blockPosition().equals(first)){
-                    // Simulate a newly placed obstruction on the next
-                    // committed landing, not on the golem's current tile.
-                    for(int y=8;y<=10;y++)h.setBlock(10,y,10,Blocks.STONE);
+                var suffix=BuilderMultiLegTravel.remainingLandings(worker);
+                if(!blocked[0]&&suffix.size()>=3&&worker.blockPosition().equals(suffix.getFirst())
+                        &&!suffix.get(1).equals(finish)){
+                    // Obstruct the actual next committed landing. The
+                    // following real landing must still be rejoined.
+                    blockedLanding[0]=suffix.get(1);rejoinLanding[0]=suffix.get(2);
+                    for(int dy=0;dy<3;dy++)level.setBlock(blockedLanding[0].above(dy),Blocks.STONE.defaultBlockState(),3);
                     blocked[0]=true;
                 }
-                if(blocked[0]&&worker.blockPosition().equals(rejoin))joined[0]=true;
+                if(blocked[0]&&worker.blockPosition().equals(rejoinLanding[0]))joined[0]=true;
                 if(worker.blockPosition().equals(finish)){
                     if(!blocked[0]||!repaired[0]||!joined[0]){
-                        h.fail("Reached goal without repairing the saved suffix");return;
+                        h.fail("Reached goal without repairing the saved suffix: blocked="+blocked[0]+" repaired="+repaired[0]+" rejoined="+joined[0]+" obstruction="+blockedLanding[0]+" rejoin="+rejoinLanding[0]);return;
                     }
                     System.out.println("[MULTI REPAIR PASS] bypassed new obstruction and rejoined committed route");
                     h.succeed();return;

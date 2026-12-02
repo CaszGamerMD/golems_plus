@@ -31,7 +31,8 @@ public final class BuilderClearance{
                 ||!current.getFluidState().isEmpty()
                 ||current.is(Blocks.BEDROCK)
                 ||current.getDestroySpeed(level,pos)<0){
-            table.setProblem("Site obstruction requires player review: "+pos);
+            table.setProblem("Site obstruction requires player review: "+pos+" state="+current
+                    +" trackedScaffold="+table.isTrackedScaffold(pos)+" blockEntity="+(level.getBlockEntity(pos)!=null));
             return Result.BLOCKED;
         }
         // Thin snow (and snow blocks) are harmless construction debris.

@@ -377,6 +377,7 @@ public final class BuilderConstructionFrontierGameTest {
             h.setBlock(x,2,z,Blocks.STONE);
             h.setBlock(x,3,z,Blocks.STONE);
         }
+        h.setBlock(3,4,3,Blocks.STONE); // closed ceiling above the two-high ring
         BlockPos sealed=h.absolutePos(new BlockPos(3,2,3));
         BlockPos open=h.absolutePos(new BlockPos(5,2,6));
         var steps=List.of(

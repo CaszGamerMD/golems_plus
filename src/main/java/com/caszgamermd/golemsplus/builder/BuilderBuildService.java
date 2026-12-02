@@ -1408,7 +1408,8 @@ public final class BuilderBuildService {
             }
             if(!worker.hasSupplyBox()&&table.supplyRequest()==null){
                 if(BuilderReturnService.tick(level,worker,table))return;
-                if(table.phase()!=WorkerPhase.COMPLETE&&!table.builderRecallRequested())
+                if(table.phase()!=WorkerPhase.COMPLETE&&!table.builderRecallRequested()
+                        &&!com.caszgamermd.golemsplus.breakroom.GolemBreakService.visiting(worker))
                     com.caszgamermd.golemsplus.worker.WorkerIdleRoam.tick(level,worker,home);
             }
             return;
@@ -2758,6 +2759,13 @@ public final class BuilderBuildService {
             // A Builder may place from its assigned layer or from one
             // grounded block ABOVE that layer. This changes only its
             // physical feet height, never the crew-wide Y work gate.
+            }
+            if(!BuilderFlight.creative(worker)&&!BuilderConstructionPlanner.lineOfSightFrom(
+                    level,worker,worker.getEyePosition(),pos)){
+                BuilderPlacementSpace.invalidateApproach(worker,pos);
+                table.waitForBuilderAccess(worker.getUUID(),index,level.getGameTime(),"ground work sightline blocked");
+                table.setProblem("FRONTIER: blocked grounded placement sightline at "+pos);
+                return;
             }
             activity.phase=Action.PLACE;
             // Travel and placement are mutually exclusive for THIS worker:

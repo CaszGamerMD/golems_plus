@@ -33,6 +33,10 @@ final class BuilderMultiLegTravel {
     private static final Map<BuilderGolem,Long> searchAfter=new WeakHashMap<>();
     static void clear(BuilderGolem worker){trips.remove(worker);searchAfter.remove(worker);}
     static int repairCount(BuilderGolem worker){Trip t=trips.get(worker);return t==null?0:t.repairs;}
+    static List<BlockPos> remainingLandings(BuilderGolem worker){
+        Trip t=trips.get(worker);if(t==null)return List.of();
+        return t.legs.subList(t.index,t.legs.size()).stream().map(Leg::landing).toList();
+    }
     static boolean working(BuilderGolem worker,BlockPos target){
         Trip t=trips.get(worker);return t!=null&&t.goal.kind()==Kind.WORK&&t.goal.target().equals(target);
     }

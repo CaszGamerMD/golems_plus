@@ -264,17 +264,26 @@ public final class BuilderCreativeCrateFluidGameTest {
             if(!table.registerBuilderWorker(worker.getUUID())||!table.startPlacedBuilder(id)){
                 h.fail("Could not start piston construction");return;
             }
-            boolean[] sawPending={false};
+            if(plan.steps().stream().noneMatch(step->step.ignorePlant()&&step.encodedState().contains("piston_head"))
+                    ||plan.required().getOrDefault("minecraft:sticky_piston",0L)!=1L
+                    ||plan.required().getOrDefault("minecraft:redstone_block",0L)!=1L){
+                h.fail("Piston plan must charge exactly the base and power, never the generated head");return;
+            }
+            long[] completedAt={-1};
             h.onEachTick(()->{
                 boolean extended=BuilderPistonWork.matches(world,head,headState,
                         BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
-                if(world.getBlockState(base).is(Blocks.STICKY_PISTON)
-                        &&!extended&&table.builderActiveLayer(plan.steps())==power.getY()
-                        &&!table.builderStepCompletedForMaterials(1))sawPending[0]=true;
                 if(table.phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE){
-                    if(!sawPending[0]||!extended||!world.getBlockState(power).is(Blocks.REDSTONE_BLOCK)
-                            ||stock.getItem(0).getCount()!=0||stock.getItem(1).getCount()!=0){
-                        h.fail("Piston completed without real power, deferred verification or paid materials");return;
+                    if(completedAt[0]<0)completedAt[0]=h.getTick();
+                    if(h.getTick()-completedAt[0]<20)return; // allow native block events, not fake verification
+                    var actualBase=world.getBlockState(base);
+                    if(!extended||!actualBase.is(Blocks.STICKY_PISTON)
+                            ||actualBase.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)!=net.minecraft.core.Direction.EAST
+                            ||!world.getBlockState(power).is(Blocks.REDSTONE_BLOCK)
+                            ||stock.getItem(0).getCount()!=0||stock.getItem(1).getCount()!=0
+                            ||worker.carriedCount(net.minecraft.world.item.Items.STICKY_PISTON)!=0
+                            ||worker.carriedCount(net.minecraft.world.item.Items.REDSTONE_BLOCK)!=0){
+                        h.fail("Piston completed without real power, facing, native head or paid materials: base="+actualBase+" head="+world.getBlockState(head)+" power="+world.getBlockState(power));return;
                     }
                     System.out.println("[PISTON PLANNER PASS] paid base, higher-layer power, verified head tick="+h.getTick());
                     h.succeed();return;

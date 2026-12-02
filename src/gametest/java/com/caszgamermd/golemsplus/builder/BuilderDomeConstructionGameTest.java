@@ -78,6 +78,14 @@ public final class BuilderDomeConstructionGameTest {
         // GameTest room causes invisible barrier-block path failures.
         for(int x=4;x<=42;x++)for(int z=4;z<=42;z++)
             helper.setBlock(x,1,z,Blocks.STONE);
+        var fixtureOrigin=helper.absolutePos(new BlockPos(8,2,8));
+        var fixtureSite=new BuildSite(fixtureOrigin.getX(),fixtureOrigin.getY(),fixtureOrigin.getZ(),
+                BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+        for(var cell:BuilderSiteClearance.targets(schematic,fixtureSite)){
+            // This is disposable GameTest setup, not production clearance.
+            if(cell.pos().getY()>=fixtureOrigin.getY())
+                level.setBlock(cell.pos(),Blocks.AIR.defaultBlockState(),2);
+        }
         helper.setBlock(4,2,7,WorksiteContent.BUILDER_TABLE);
         helper.setBlock(5,2,7,Blocks.CHEST);
         BlockPos plannerPos=helper.absolutePos(new BlockPos(4,2,7));
