@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlan.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSiteClearance.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderIgnoredPlantProgressGameTest.java'
       - '.github/workflows/builder-scope-regression.yml'
 permissions:
@@ -44,6 +46,7 @@ jobs:
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/scope.log"
           grep -Fq '[WET VEGETATION INDEX PASS]' "$RUNNER_TEMP/scope.log"
           grep -Fq '[BASEMENT SCOPE PASS]' "$RUNNER_TEMP/scope.log"
+          grep -Fq '[BULK CLEARANCE PASS]' "$RUNNER_TEMP/scope.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

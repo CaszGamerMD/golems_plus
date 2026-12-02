@@ -103,6 +103,29 @@ public final class BuilderIgnoredPlantProgressGameTest {
         }catch(Exception e){h.fail("Natural target planning failed: "+e);}
     }
     @GameTest(maxTicks=100,skyAccess=true)
+    public void bulkClearanceSkipsStopAtUnverifiedPhysicalCell(GameTestHelper h){
+        var f=setup(h,1);
+        if(f==null)return;
+        BlockPos untouched=f.at.offset(3,0,3);
+        h.getLevel().setBlock(untouched,Blocks.STONE.defaultBlockState(),3);
+        var plan=new java.util.ArrayList<BuilderSiteClearance.Target>();
+        for(int i=0;i<20000;i++)plan.add(new BuilderSiteClearance.Target(untouched,"golems_plus:skip"));
+        plan.add(new BuilderSiteClearance.Target(untouched,"minecraft:air"));
+        plan.add(new BuilderSiteClearance.Target(untouched,"golems_plus:skip"));
+        if(f.table.claimBuilderClear(f.worker,plan.size())!=0
+                ||f.table.skipBuilderClearancePrefix(plan)!=16384
+                ||f.table.builderClearClaim(f.worker)!=-1
+                ||f.table.skipBuilderClearancePrefix(plan)!=3616
+                ||f.table.builderClearCursor()!=20000
+                ||f.table.skipBuilderClearancePrefix(plan)!=0
+                ||!h.getLevel().getBlockState(untouched).is(Blocks.STONE)
+                ||f.table.claimBuilderClear(f.worker,plan.size())!=20000){
+            h.fail("Virtual clearance did not batch safely or passed an unverified physical obstruction");return;
+        }
+        System.out.println("[BULK CLEARANCE PASS] 20000 excluded entries in two batches, real obstruction remains required");
+        h.succeed();
+    }
+    @GameTest(maxTicks=100,skyAccess=true)
     public void wetVegetationFilterPreservesAllSavedIndices(GameTestHelper h){
         try{
             var cells=new java.util.ArrayList<LitematicFileReader.Block>();

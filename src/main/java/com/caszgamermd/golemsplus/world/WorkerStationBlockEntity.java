@@ -809,6 +809,34 @@ public final class WorkerStationBlockEntity extends BlockEntity
             sync();
         else setChanged();
     }
+    /** Fast-forward only explicitly excluded clearance cells, without
+     * allocating claims, loading chunks, or inspecting the world. Original
+     * clearance indices remain stable across saves and rule changes.
+     * Never pass an unverified included cell. Bounded per call; one sync
+     * for the entire contiguous run, not one sync per 32 virtual cells. */
+    public int skipBuilderClearancePrefix(
+            java.util.List<com.caszgamermd.golemsplus.builder.BuilderSiteClearance.Target> plan){
+        if(activeOrder==null||!isBuilder()||plan==null)return 0;
+        int old=builderClearCursor;
+        int end=Math.min(plan.size(),old+16384);
+        while(builderClearCursor<end
+                &&"golems_plus:skip".equals(plan.get(builderClearCursor).state())){
+            builderClearVerified.remove(builderClearCursor);
+            builderClearCursor++;
+        }
+        if(builderClearCursor==old)return 0;
+        // Also consume the normal already-verified contiguous prefix.
+        // Never advance over a real cell that has not been verified.
+        while(builderClearCursor<plan.size()
+                &&builderClearVerified.remove(builderClearCursor))builderClearCursor++;
+        builderClearClaims.entrySet().removeIf(entry->{
+            if(entry.getValue()>=builderClearCursor)return false;
+            builderClearClaimTick.remove(entry.getKey());return true;
+        });
+        builderClearByFile.put(builderFile,builderClearCursor);
+        sync();
+        return builderClearCursor-old;
+    }
     public void releaseBuilderClear(UUID worker){
         builderClearClaims.remove(worker);builderClearClaimTick.remove(worker);
     }

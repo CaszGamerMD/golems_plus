@@ -63,8 +63,16 @@ public final class BuilderSiteClearance {
     public static boolean tick(ServerLevel world,BuilderGolem worker,
             WorkerStationBlockEntity table,ServerPlayer owner,List<Target> plan,
             List<BuilderConstructionPlan.Step> construction){
+        // Large excluded basement runs are bookkeeping only. Do not
+        // burn the physical verification budget or request worker travel.
+        table.skipBuilderClearancePrefix(plan);
+        if(table.builderClearCursor()>=plan.size())return true;
         int checks=0;
         while(checks++<MAX_CHECKS_PER_TICK){
+            // A second virtual run reached after physical verification is
+            // handled next tick. Keep the total server work bounded.
+            if(table.builderClearCursor()>=plan.size())return true;
+            if("golems_plus:skip".equals(plan.get(table.builderClearCursor()).state()))return false;
             int index=table.claimBuilderClear(worker.getUUID(),plan.size());
             if(index<0)return table.builderClearCursor()>=plan.size();
             Target step=plan.get(index);
