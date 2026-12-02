@@ -103,6 +103,30 @@ public final class BuilderIgnoredPlantProgressGameTest {
         }catch(Exception e){h.fail("Natural target planning failed: "+e);}
     }
     @GameTest(maxTicks=100,skyAccess=true)
+    public void excludedBasementDoesNotBecomePhysicalFrontier(GameTestHelper h){
+        var f=setup(h,3);
+        if(f==null)return;
+        int y=f.at.getY();
+        var original=List.of(
+                new BuilderConstructionPlan.Step(f.at.getX()+3,y-2,f.at.getZ()+3,
+                        "minecraft:stone","minecraft:stone"),
+                new BuilderConstructionPlan.Step(f.at.getX()+3,y-1,f.at.getZ()+3,
+                        "minecraft:stone","minecraft:stone"),
+                new BuilderConstructionPlan.Step(f.at.getX()+3,y,f.at.getZ()+3,
+                        "minecraft:stone","minecraft:stone"));
+        var filtered=BuilderMaterialRules.apply(original,java.util.Map.of(),y,
+                BuilderMaterialRules.FROM_Y_UP,BuildSite.Rotation.values()[0],BuildSite.Mirror.values()[0]);
+        f.table.reconcileBuilderWork(filtered);
+        if(filtered.size()!=original.size()||f.table.builderCursor()!=2
+                ||f.table.builderActiveLayer(filtered)!=y||f.table.builderWorkTotal()!=1
+                ||f.table.builderWorkDone()!=0||!f.table.builderZoneDone(List.of(0,1))
+                ||f.table.claimBuilderZoneStep(f.worker,List.of(0,1,2),filtered)!=2){
+            h.fail("Excluded basement did not advance to the selected physical floor");return;
+        }
+        System.out.println("[BASEMENT SCOPE PASS] skipped indices retained; first physical layer="+y);
+        h.succeed();
+    }
+    @GameTest(maxTicks=100,skyAccess=true)
     public void ignoredCropsDoNotCountOrBlockCompletion(GameTestHelper h){
         var f=setup(h,4);
         if(f==null)return;

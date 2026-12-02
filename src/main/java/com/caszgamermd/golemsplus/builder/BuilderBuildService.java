@@ -1222,6 +1222,19 @@ public final class BuilderBuildService {
         }
         // Wait for the player to craft and place builders beside the table.
     }
+    private static boolean reconcileWorkBeforeRecovery(WorkerStationBlockEntity table,Cache plan){
+        if(plan.steps().size()!=table.builderBlocks()){
+            table.setProblem("Saved schematic step count mismatch: saved="+table.builderBlocks()
+                    +" actual="+plan.steps().size()+"; reimport the placement as a new job");
+            return false;
+        }
+        var last=reconciledJobs.get(table);
+        if(last==null||last.plan()!=plan||!java.util.Objects.equals(last.job(),table.activeOrder())){
+            table.reconcileBuilderWork(plan.steps());
+            reconciledJobs.put(table,new ReconciledJob(table.activeOrder(),plan));
+        }
+        return true;
+    }
     public static void tick(ServerLevel level,BuilderGolem worker){
         BlockPos home=worker.home();
         if(worker.owner()==null||!level.hasChunkAt(home))return;
@@ -1254,8 +1267,14 @@ public final class BuilderBuildService {
                 &&table.phase()!=WorkerPhase.COMPLETE){
             try{
                 Cache recoveryPlan=cache(table,worker);
-                if(table.builderClearCursor()>=recoveryPlan.clearing().size()
-                        &&BuilderCrewRecovery.tick(level,worker,table,recoveryPlan.steps()))return;
+                if(table.builderClearCursor()>=recoveryPlan.clearing().size()){
+                    // Scope and vegetation exclusions are virtual completions,
+                    // not physical targets. Reconcile before the recovery
+                    // watchdog sees an empty excluded-height frontier.
+                    if(!reconcileWorkBeforeRecovery(table,recoveryPlan))return;
+                    if(table.activeOrder()!=null&&table.phase()!=WorkerPhase.COMPLETE
+                            &&BuilderCrewRecovery.tick(level,worker,table,recoveryPlan.steps()))return;
+                }
             }catch(Exception recoveryError){
                 table.setProblem("Crew recovery plan unavailable: "+recoveryError.getMessage());
             }
@@ -1541,12 +1560,7 @@ public final class BuilderBuildService {
             // The full schematic sweep is expensive on large builds. Run
             // it once when this immutable job/rule plan becomes active;
             // completeBuilderStep maintains actual progress thereafter.
-            var lastReconciled=reconciledJobs.get(table);
-            if(lastReconciled==null||lastReconciled.plan()!=plan
-                    ||!java.util.Objects.equals(lastReconciled.job(),table.activeOrder())){
-                table.reconcileBuilderWork(plan.steps());
-                reconciledJobs.put(table,new ReconciledJob(table.activeOrder(),plan));
-            }
+            if(!reconcileWorkBeforeRecovery(table,plan))return;
             if(table.phase()==WorkerPhase.COMPLETE)return;
             if(BuilderMaterialNetwork.recallTick(level,worker,table)){
                 BuilderWarehouseCoordinator.request(level,worker,table,owner,plan.steps());
@@ -3204,6 +3218,9 @@ public final class BuilderBuildService {
             if(index<0)stage+=" | "+BuilderPlacementSpace.debugYield(level,worker,table.builderOrigin());
             if(index<0)return stage+" | zone tasks="+zone.size()
                     +" | stage="+table.builderWorkOrder(worker.getUUID()).size()
+                    +" | worldY="+table.builderActiveLayer(plan.steps())
+                    +" startY="+table.builderStartY()+" heightMode="+table.builderHeightMode()
+                    +" | steps="+plan.steps().size()+"/"+table.builderBlocks()
                     +" | "+BuilderConstructionPlanner.blockedSummary(
                             level,table,plan.steps(),zone)
                     +BuilderConstructionPlanner.diagnoseBlockedZone(
