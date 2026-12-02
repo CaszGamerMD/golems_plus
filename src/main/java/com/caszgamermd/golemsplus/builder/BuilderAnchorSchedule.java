@@ -19,7 +19,45 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BuilderAnchorSchedule {
     private BuilderAnchorSchedule(){}
     private record Cell(int index,BlockState state){}
-    public record Plan(int[] layers,int[] order,int[][] anchors,int[] demand){}
+    public record Plan(int[] layers,int[] order,int[][] anchors,int[] demand,
+            Map<Integer,int[]> enclosureHolds){
+        public Plan(int[] layers,int[] order,int[][] anchors,int[] demand){
+            this(layers,order,anchors,demand,Map.of());
+        }
+    }
+    /** A sparse, optional local access reservation, NOT a survival edge.
+     * No world route queries and no artificial anchor demand. Start with
+     * horizontal end rods, the repeatedly confirmed HAND failure. */
+    private static void addEnclosureHolds(Probe probe,Map<BlockPos,Cell> cells,
+            Map<Integer,Set<Integer>> holds,BlockPos at,int rod,BlockState state){
+        if(probe==null||!state.is(Blocks.END_ROD))return;
+        Direction facing=state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
+        if(facing==Direction.UP||facing==Direction.DOWN)return;
+        probe.self=rod;probe.removed.clear();probe.usePlan=true;
+        var walls=new ArrayList<Cell>();
+        var closers=new ArrayList<Cell>();
+        for(Direction side:Direction.Plane.HORIZONTAL){
+            BlockPos p=at.relative(side);
+            Cell wall=cells.get(p);
+            if(!enclosureSolid(probe,wall,p))continue;
+            walls.add(wall);
+            // The mounting block must remain eligible at all times.
+            if(side!=facing.getOpposite())closers.add(wall);
+        }
+        Cell roof=cells.get(at.above());
+        boolean capped=enclosureSolid(probe,roof,at.above());
+        if(walls.size()<3&&!(capped&&walls.size()>=2))return;
+        if(capped)closers.add(roof);
+        for(Cell closer:closers)if(closer.index()!=rod)
+            holds.computeIfAbsent(closer.index(),k->new HashSet<>()).add(rod);
+    }
+    private static boolean enclosureSolid(Probe probe,Cell cell,BlockPos at){
+        // Only conservative solid geometry; no fluids, redstone controls,
+        // doors, or arbitrary mod-specific collision assumptions.
+        return cell!=null&&cell.state().getFluidState().isEmpty()
+                &&cell.state().isFaceSturdy(probe.view,at,Direction.UP)
+                &&cell.state().isFaceSturdy(probe.view,at,Direction.DOWN);
+    }
     public static int[] withLateOrder(Plan graph,List<BuilderConstructionPlan.Step> steps,Set<Integer> late){
         if(late.isEmpty())return graph.order();
         return Arrays.stream(graph.order()).boxed().sorted(Comparator.comparingInt(i->BuilderDeferredState.verification(steps.get(i).encodedState())?2:late.contains(i)?1:0)).mapToInt(Integer::intValue).toArray();
@@ -176,6 +214,7 @@ public final class BuilderAnchorSchedule {
         }
         Probe probe=world==null?null:new Probe(world,cells);
         int edges=0,probeFailures=0;
+        var enclosure=new HashMap<Integer,Set<Integer>>();
         for(int i=0;i<n;i++){
             var s=steps.get(i);
             BlockPos at=new BlockPos(s.x(),s.y(),s.z());
@@ -286,6 +325,10 @@ public final class BuilderAnchorSchedule {
                             ||states[i].is(Blocks.STONE)||states[i].is(Blocks.SMOOTH_STONE_SLAB)))
                     needed.add(under.index());
             }
+            if(!descending&&states[i]!=null&&states[i].is(Blocks.END_ROD)){
+                try{addEnclosureHolds(probe,cells,enclosure,at,i,states[i]);}
+                catch(RuntimeException|LinkageError ex){probeFailures++;}
+            }
             needed.remove(i);
             anchors[i]=needed.stream().mapToInt(Integer::intValue).sorted().toArray();
             degree[i]=anchors[i].length;edges+=degree[i];
@@ -332,6 +375,16 @@ public final class BuilderAnchorSchedule {
                 .thenComparingInt(i->BuilderWaterPass.isWaterStep(steps.get(i).encodedState())?1:0)
                 .thenComparingInt(i->rank[i]));
         if(edges>0||probeFailures>0)System.out.println("[BUILDER ANCHORS] edges="+edges+" unresolved="+unresolved+" cycleBreaks="+cycleBreaks+" probeFallbacks="+probeFailures);
-        return new Plan(layers,order.stream().mapToInt(Integer::intValue).toArray(),anchors,demand);
+        var softHolds=new HashMap<Integer,int[]>();
+        for(var entry:enclosure.entrySet()){
+            int closer=entry.getKey();
+            // A true survival anchor always outranks the optional hold.
+            int[] rods=entry.getValue().stream().filter(rod->
+                    Arrays.stream(anchors[rod]).noneMatch(a->a==closer))
+                    .mapToInt(Integer::intValue).sorted().toArray();
+            if(rods.length>0)softHolds.put(closer,rods);
+        }
+        if(!softHolds.isEmpty())System.out.println("[BUILDER ENCLOSURE] reserved local closing cells="+softHolds.size());
+        return new Plan(layers,order.stream().mapToInt(Integer::intValue).toArray(),anchors,demand,Map.copyOf(softHolds));
     }
 }

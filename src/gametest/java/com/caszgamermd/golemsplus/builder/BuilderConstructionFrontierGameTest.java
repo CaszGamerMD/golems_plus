@@ -239,6 +239,43 @@ public final class BuilderConstructionFrontierGameTest {
      * be a lower-priority task than filling the gap itself.
      * This protects the last work access to dome roof pockets.
      */
+    @GameTest(maxTicks=260,skyAccess=true)
+    public void endRodPocketHoldIsLocalAndExpires(GameTestHelper h){
+        floor(h);
+        BlockPos rod=h.absolutePos(new BlockPos(4,2,4));
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        var table=planner(h,mob,5);
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(rod.getX(),rod.getY(),rod.getZ(),
+                "minecraft:end_rod[facing=north]","minecraft:end_rod"),
+            new BuilderConstructionPlan.Step(rod.getX(),rod.getY(),rod.getZ()+1,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(rod.getX()+1,rod.getY(),rod.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(rod.getX()-1,rod.getY(),rod.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(rod.getX()-2,rod.getY(),rod.getZ()-2,"minecraft:stone","minecraft:stone"));
+        h.onEachTick(()->{
+            if(h.getTick()==5){
+                if(!table.builderStepInActivePhase(steps,0)
+                        ||!table.builderStepInActivePhase(steps,1)
+                        ||table.builderStepInActivePhase(steps,2)
+                        ||table.builderStepInActivePhase(steps,3)
+                        ||!table.builderStepInActivePhase(steps,4)){
+                    h.fail("Enclosure reservation did not isolate the local closing blocks");return;
+                }
+            }
+            if(h.getTick()==100&&table.builderStepInActivePhase(steps,2)){
+                h.fail("Enclosure reservation released before its bounded window");return;
+            }
+            if(h.getTick()==210){
+                if(!table.builderStepInActivePhase(steps,2)
+                        ||!table.builderStepInActivePhase(steps,3)
+                        ||table.builderStepFinished(0)){
+                    h.fail("Enclosure timeout did not release local work or falsely completed rod");return;
+                }
+                System.out.println("[END ROD ENCLOSURE PASS] local hold expires without skipping attachment");
+                h.succeed();
+            }
+        });
+    }
     @GameTest(maxTicks=100,skyAccess=true)
     public void roofFrontAvoidsSealingUnfinishedPocket(GameTestHelper h){
         floor(h);

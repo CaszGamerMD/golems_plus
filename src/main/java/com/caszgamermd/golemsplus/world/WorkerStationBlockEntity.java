@@ -1110,6 +1110,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private int[] indexedDependencyLayers;
     private java.util.Map<Integer,java.util.List<Integer>> indexedLayers=java.util.Map.of();
     private int[][] dependencyAnchors;
+    private java.util.Map<Integer,int[]> enclosureHolds=java.util.Map.of();
+    private final java.util.Map<Integer,Long> enclosureDeadlines=new java.util.HashMap<>();
+    private static final long ENCLOSURE_HOLD_TICKS=200;
     // A diagnostics view and the worker's immutable job plan can be
     // separate List instances. Never rebuild the graph just to inspect
     // another view, or when a saved completion cursor moves backwards.
@@ -1163,6 +1166,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         // sometimes change on reload without changing a single cell.
         if(!java.util.Objects.equals(anchorGraphJob,activeOrder)){
             anchorGraphs.clear();anchorGraphJob=activeOrder;dependencyPlan=null;
+            enclosureDeadlines.clear();
         }
         if(dependencyPlan==steps&&java.util.Objects.equals(dependencyJob,activeOrder)){
             if(builderCursor<dependencyCursor){dependencyPointer=0;dependencyCursor=builderCursor;
@@ -1172,6 +1176,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         dependencyPlan=steps;dependencyJob=activeOrder;dependencyCursor=builderCursor;dependencyPointer=0;
         cachedBuilderFrontier=BUILDER_FRONTIER_UNKNOWN;
         dependencyLayers=null;dependencyOrder=null;dependencyAnchors=null;dependencyDemand=null;
+        enclosureHolds=java.util.Map.of();
         if(steps==null||!(level instanceof net.minecraft.server.level.ServerLevel server))return;
         var graph=anchorGraphs.get(steps);
         if(graph==null){
@@ -1184,6 +1189,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
             anchorGraphs.put(steps,graph);
         }
         dependencyLayers=graph.layers();dependencyAnchors=graph.anchors();dependencyDemand=graph.demand();
+        enclosureHolds=graph.enclosureHolds();
         dependencyOrder=com.caszgamermd.golemsplus.builder.BuilderAnchorSchedule.withLateOrder(graph,steps,lateFluidSteps);
         if(!lateRetryRank.isEmpty())dependencyOrder=java.util.Arrays.stream(dependencyOrder).boxed()
                 .sorted(java.util.Comparator.comparingInt((Integer i)->com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(i).encodedState())?2:lateFluidSteps.contains(i)?1:0)
@@ -1600,6 +1606,23 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 com.caszgamermd.golemsplus.builder.BuildSite.Rotation.values()[builderRotation()/90],
                 com.caszgamermd.golemsplus.builder.BuildSite.Mirror.values()[builderMirror()]);
     }
+    /** Only a small sparse lookup on the existing claim gate. Local
+     * closures wait briefly for a pending, support-ready same-phase rod.
+     * A timeout is per rod and is never refreshed by other golems, late
+     * retries, or repeated scans. Nothing is marked complete or skipped. */
+    private boolean builderEnclosureReady(int index,int active){
+        int[] rods=enclosureHolds.get(index);
+        if(rods==null||builderCommissioning()||lateFluidSteps.contains(index))return true;
+        long now=level==null?0:level.getGameTime();
+        for(int rod:rods){
+            if(rod<builderCursor||builderFinishedSteps.contains(rod)||lateFluidSteps.contains(rod)
+                    ||dependencyLayers[rod]!=dependencyLayers[active]
+                    ||!builderAnchorsReady(rod))continue;
+            long until=enclosureDeadlines.computeIfAbsent(rod,k->now+ENCLOSURE_HOLD_TICKS);
+            if(now<until)return false;
+        }
+        return true;
+    }
     public boolean builderStepInActivePhase(
             java.util.List<com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step> steps,
             int index){
@@ -1619,7 +1642,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
                     // water whose own planned neighbors are already done.
                     ||!com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(steps.get(active).encodedState())
                         &&com.caszgamermd.golemsplus.builder.BuilderWaterNeighborhood.releasesWater(steps.get(index)))
-                &&builderWaterStepReady(steps,index);
+                &&builderWaterStepReady(steps,index)
+                &&builderEnclosureReady(index,active);
     }
 
     /** Each Builder owns its X/Z zone. ALL workers must finish ALL
