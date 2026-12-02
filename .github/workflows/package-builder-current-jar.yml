@@ -13,11 +13,11 @@ jobs:
     permissions:
       contents: write
     env:
-      SOURCE_SHA: '1154d4e668d4152013dd8f2a08359f1157be8ff6'
+      SOURCE_SHA: 'be7b889e30c1c5356b84a07ba1c402976708659d'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '1154d4e668d4152013dd8f2a08359f1157be8ff6'
+          ref: 'be7b889e30c1c5356b84a07ba1c402976708659d'
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -42,10 +42,12 @@ jobs:
           cp "${jars[0]}" dist/golems-plus-0.3.58-dev-live-test.jar
           sha256sum dist/*.jar > dist/SHA256SUMS.txt
           printf '%s\n' "Source commit: $SOURCE_SHA" 'Fabric Minecraft: 26.2' \
-            'Live testing snapshot; confined end rod recovery and deferred repairs. Full HAND reached 99.67%; broader integration is not passing.' > dist/BUILD-INFO.txt
+            'Live testing snapshot; refreshed Builder Planner, explicit height controls, duplicate import protection, debug page and basement scope fix. Compilation and unit tests passed; gameplay integration still has failures.' > dist/BUILD-INFO.txt
           jar tf dist/*.jar > "$RUNNER_TEMP/golems-jar-contents.txt"
           grep -Fq 'com/caszgamermd/golemsplus/world/EnhancedScaffoldingBlock.class' "$RUNNER_TEMP/golems-jar-contents.txt"
           grep -Fq 'data/golems_plus/recipe/enhanced_scaffolding.json' "$RUNNER_TEMP/golems-jar-contents.txt"
+          grep -Fxq 'com/caszgamermd/golemsplus/builder/BuilderPlannerScreen.class' "$RUNNER_TEMP/golems-jar-contents.txt"
+          grep -Fxq 'com/caszgamermd/golemsplus/builder/BuilderDiagnostics.class' "$RUNNER_TEMP/golems-jar-contents.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: golems-plus-live-test
@@ -65,7 +67,7 @@ jobs:
           gh release create "$tag" dist/*.jar dist/SHA256SUMS.txt dist/BUILD-INFO.txt \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
             --title "Golems Plus — live-test snapshot" \
-            --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes shared flight failure caching, confined end rod recovery and deferred repairs. Full HAND reached 99.67%; broader integration is not passing. Live-testing snapshot, not a stable release."
+            --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes Builder Planner UI overhaul, diagnostics and basement scope fix. Compilation and unit tests passed; gameplay integration still has failures. Live-testing snapshot, not a stable release."
       - name: Report package availability
         if: ${{ steps.publish_release.outcome == 'failure' }}
         run: |
