@@ -27,6 +27,14 @@ public final class BuilderPlacementSpace {
     private record Yield(BlockPos target,BlockPos destination,
             long until,boolean placingWorker,boolean precision){}
     private static final Map<BuilderGolem,Yield> yielding=new WeakHashMap<>();
+    private static final Map<BuilderGolem,Long> nextVacateProbe=new WeakHashMap<>();
+    private static boolean probeVacate(ServerLevel level,BuilderGolem worker,BlockPos target){
+        if(BuilderFlight.moving(worker))return true;
+        long now=level.getGameTime();
+        if(now<nextVacateProbe.getOrDefault(worker,Long.MIN_VALUE))return false;
+        nextVacateProbe.put(worker,now+20);
+        return BuilderFlight.requestVacate(level,worker,target);
+    }
     // A work target must keep the same approach position across successive
     // 12-tick updates. Recomputing the nearest spot from a moving golem
     // makes it switch sides every few steps and continually resets A*.
@@ -286,15 +294,25 @@ public final class BuilderPlacementSpace {
     public static boolean yieldTick(ServerLevel level,BuilderGolem worker){
         Yield hold=yielding.get(worker);
         if(hold==null)return false;
-        if(!worker.isAlive()||level.getGameTime()>=hold.until()
-                ||!occupied(hold.target(),worker,hold.placingWorker())
-                    &&(hold.placingWorker()
+        boolean blocking=occupied(hold.target(),worker,hold.placingWorker());
+        boolean powered=BuilderFlight.creative(worker);
+        long now=level.getGameTime();
+        if(!worker.isAlive()||now>=hold.until()&&(!powered||!blocking)
+                ||!blocking&&(hold.placingWorker()
                         ||!level.getBlockState(hold.target()).isAir())){
             // Once the placement exists, its physical collision prevents
             // anyone from walking back into the same block. Resume work
             // immediately instead of waiting out the full yield window.
             yielding.remove(worker);
+            nextVacateProbe.remove(worker);
             return false;
+        }
+        // An occupied powered yield remains the owner of movement even
+        // when the original placer has timed out or handed off the claim.
+        // Never return a still-blocking worker to its ordinary work route.
+        if(powered&&blocking&&now>=hold.until()){
+            hold=new Yield(hold.target(),hold.destination(),now+100,hold.placingWorker(),false);
+            yielding.put(worker,hold);
         }
         // The last fraction of a block is a continuous physics-controlled
         // precision move; an exact tile-center path would stop too close.
@@ -312,7 +330,7 @@ public final class BuilderPlacementSpace {
         if(BuilderFlight.creative(worker)||BuilderFlight.active(worker)){
             if(occupied(hold.target(),worker,hold.placingWorker())){
                 if(BuilderFlight.creative(worker)){
-                    if(!BuilderFlight.moving(worker))BuilderFlight.requestVacate(level,worker,hold.target());
+                    probeVacate(level,worker,hold.target());
                 }else{
                     BlockPos pose=BuilderFlight.workPose(level,worker,hold.target());
                     if(pose!=null&&BuilderFlight.request(level,worker,pose))return true;
@@ -613,6 +631,7 @@ public final class BuilderPlacementSpace {
      * reservations and pending work remain intact.
      */
     public static void cancelYield(BuilderGolem worker){
+        nextVacateProbe.remove(worker);
         if(yielding.remove(worker)!=null)WorkerNavigation.stop(worker);
     }
 
@@ -727,7 +746,8 @@ public final class BuilderPlacementSpace {
             Yield old=yielding.get(blocker);
             // A competing placer must not redirect an active escape.
             // Its own placement remains blocked until this worker is clear.
-            if(old!=null&&old.until()>level.getGameTime())continue;
+            if(old!=null&&(old.until()>level.getGameTime()
+                    ||BuilderFlight.creative(blocker)&&occupied(old.target(),blocker,old.placingWorker())))continue;
             // When standing adjacent on real ground, do a precise
             // horizontal edge-clearance move instead of targeting a tile
             // center that still intersects the future placement cube.
@@ -737,7 +757,7 @@ public final class BuilderPlacementSpace {
                 // releases; collision checks remain mandatory.
                 yielding.put(blocker,new Yield(target,blocker.blockPosition(),level.getGameTime()+100,blocker==placing,false));
                 BuilderFlight.stop(blocker);
-                if(!BuilderFlight.requestVacate(level,blocker,target))found=false;
+                if(!probeVacate(level,blocker,target))found=false;
                 continue;
             }
             boolean precision=!BuilderFlight.active(blocker)&&canPrecisionStep(level,blocker,target);

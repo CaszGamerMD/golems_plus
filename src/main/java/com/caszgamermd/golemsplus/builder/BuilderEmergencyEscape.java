@@ -131,7 +131,8 @@ final class BuilderEmergencyEscape {
                                 if(level.getBlockState(cell).equals(state))debts.remove(worker);
                                 return active(worker);
                             }
-                            BuilderPlacementSpace.cancelYield(worker);
+                            // Preserve a placement yield across the loan; after
+                            // restoration the worker must still clear that cell.
                             System.out.println("[HAT BORROW] worker="+worker.getUUID()+" cell="+cell+" state="+state+" exit="+exit);
                             BuilderFlight.stop(worker);
                             // Movement is exclusively owned by this debt

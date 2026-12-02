@@ -1282,23 +1282,39 @@ public final class BuilderFlight {
     static boolean requestVacate(ServerLevel level,BuilderGolem worker,BlockPos target){
         if(!creative(worker)||moving(worker))return false;
         Vec3 from=worker.position();
+        long now=level.getGameTime();
         AABB future=new AABB(target).inflate(.12);
         var candidates=new ArrayList<Vec3>();
-        for(double distance:new double[]{.5,1,1.5,2,3,4}){
-            for(Direction direction:Direction.values()){
-                Vec3 at=from.add(direction.getStepX()*distance,direction.getStepY()*distance,direction.getStepZ()*distance);
-                if(!body(worker,at).intersects(future)&&clear(level,worker,at)
-                        &&!BuilderPistonEscape.inLane(level,worker,at))candidates.add(at);
+        // Exact and fractional diagonals cover narrow roof/wall corners
+        // where none of the six axis-aligned destinations is reachable.
+        for(double distance:new double[]{.5,.75,1,1.25,1.5,2,3,4}){
+            for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++){
+                if(dx==0&&dy==0&&dz==0)continue;
+                Vec3 at=from.add(dx*distance,dy*distance,dz*distance);
+                if(!body(worker,at).intersects(future)&&!recentlyFailed(worker,at,now)
+                        &&clear(level,worker,at)&&!BuilderPistonEscape.inLane(level,worker,at)
+                        &&level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                            body(worker,at),e->e!=worker&&e.isAlive()).isEmpty())candidates.add(at);
             }
         }
         candidates.sort(Comparator.comparingDouble(from::distanceToSqr));
         for(Vec3 at:candidates)if(airSegment(level,worker,from,at)
                 &&commitRoute(level,worker,BlockPos.containing(at),at,List.of(at)))return true;
-        for(Vec3 at:candidates){
-            var route=simpleCreativePath(level,worker,from,at);
+        // Rotate bounded detour attempts rather than running an unbounded
+        // rail-work search which can end in the very cell being evacuated.
+        int size=candidates.size();
+        if(size>0){
+            int offset=Math.floorMod((int)(now/20)+worker.getId(),size);
+            for(int i=0;i<Math.min(6,size);i++){
+                Vec3 at=candidates.get((offset+i)%size);
+                var route=simpleCreativePath(level,worker,from,at);
+                if(!route.isEmpty()&&commitRoute(level,worker,BlockPos.containing(at),at,route))return true;
+            }
+            Vec3 at=candidates.get(offset);
+            Vec3 alignment=from.subtract(feet(BlockPos.containing(from)));
+            var route=gridPath(level,worker,from,at,900,alignment);
             if(!route.isEmpty()&&commitRoute(level,worker,BlockPos.containing(at),at,route))return true;
         }
-        if(requestRailWork(level,worker,target,null,true))return true;
         return BuilderEmergencyEscape.afterFailedRoute(level,worker);
     }
     static boolean reposition(ServerLevel level,BuilderGolem worker,BlockPos target){

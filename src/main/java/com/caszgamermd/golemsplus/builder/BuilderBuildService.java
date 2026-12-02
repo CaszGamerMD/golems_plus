@@ -1244,6 +1244,11 @@ public final class BuilderBuildService {
         }
         // Do not let teammates close an emergency opening or replace the loan.
         if(BuilderEmergencyEscape.active(worker)||BuilderEmergencyEscape.crewHolding(level,worker))return;
+        // A placement evacuation must precede crew recovery, even when
+        // that worker's previous construction action was COMPLETE.
+        // Pause remains higher priority so recall can cancel the hold.
+        if(table.phase()!=WorkerPhase.PAUSED&&BuilderFlight.creative(worker)
+                &&BuilderPlacementSpace.yieldTick(level,worker))return;
         // Crew-wide recovery precedes every individual travel/work state.
         if(table.activeOrder()!=null&&table.phase()!=WorkerPhase.PAUSED
                 &&table.phase()!=WorkerPhase.COMPLETE){
@@ -3186,6 +3191,8 @@ public final class BuilderBuildService {
             int index=table.claimedStep(worker.getUUID());
             var action=workerActions.get(worker);
             String stage=action==null?"AWAITING TASK":action.phase.name();
+            if(index<0&&"COMPLETE".equals(stage))stage="AWAITING TASK (previous action complete)";
+            if(index<0)stage+=" | "+BuilderPlacementSpace.debugYield(level,worker,table.builderOrigin());
             if(index<0)return stage+" | zone tasks="+zone.size()
                     +" | stage="+table.builderWorkOrder(worker.getUUID()).size()
                     +" | "+BuilderConstructionPlanner.blockedSummary(

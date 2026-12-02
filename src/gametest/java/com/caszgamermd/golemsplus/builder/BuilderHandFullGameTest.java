@@ -214,6 +214,41 @@ public final class BuilderHandFullGameTest {
         System.out.println("[HAND LIQUID PLACEMENT PASS] glass replaces source and flowing water/lava");
         h.succeed();
     }
+    @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=150,skyAccess=true)
+    public void hatVacatesWallPlacementWithoutTouchingLava(GameTestHelper h){
+        var level=h.getLevel();
+        BlockPos target=h.absolutePos(new BlockPos(5,4,5));
+        level.getChunkSource().addTicketWithRadius(TicketType.FORCED,
+            new ChunkPos(target.getX()>>4,target.getZ()>>4),3);
+        for(int dx=-4;dx<=4;dx++)for(int dy=-2;dy<=5;dy++)for(int dz=-4;dz<=4;dz++)
+            level.setBlock(target.offset(dx,dy,dz),Blocks.AIR.defaultBlockState(),2);
+        // Narrow wall cap, low slab and hazardous neighboring column.
+        level.setBlock(target.below(),Blocks.END_STONE_BRICK_WALL.defaultBlockState(),2);
+        level.setBlock(target.east(),Blocks.CRIMSON_SLAB.defaultBlockState(),2);
+        level.setBlock(target.west(),Blocks.LAVA.defaultBlockState(),2);
+        var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setPos(target.getX()+.5,target.getY()+.5,target.getZ()+.5);
+        level.addFreshEntity(worker);
+        if(BuilderPlacementSpace.horizontalClear(target,worker)){
+            h.fail("Test worker did not obstruct wall placement");return;
+        }
+        h.onEachTick(()->{
+            if(!worker.isAlive()||worker.isInLava()){
+                h.fail("Evacuation entered lava or lost the worker");return;
+            }
+            if(!BuilderFlight.moving(worker)&&BuilderPlacementSpace.horizontalClear(target,worker)){
+                if(!level.setBlock(target,Blocks.END_STONE_BRICK_WALL.defaultBlockState(),3)){
+                    h.fail("Could not place vacated wall");return;
+                }
+                System.out.println("[HAT WALL VACATE PASS] worker="+worker.position());
+                h.succeed();return;
+            }
+            if(h.getTick()%20==1&&!BuilderFlight.moving(worker))
+                BuilderFlight.requestVacate(level,worker,target);
+            if(h.getTick()>=120)h.fail("Wall evacuation stalled feet="+worker.position()
+                    +" flight="+BuilderFlight.traceStatus(worker));
+        });
+    }
     @GameTest(structure="golems_plus_gametest:matrix_arena",maxTicks=100,skyAccess=true)
     public void hatExitsPistonHeadWithoutChangingMachine(GameTestHelper h){
         var level=h.getLevel();
@@ -227,6 +262,7 @@ public final class BuilderHandFullGameTest {
         var extended=net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED;
         var base=Blocks.PISTON.defaultBlockState().setValue(facing,face).setValue(extended,true);
         var tip=Blocks.PISTON_HEAD.defaultBlockState().setValue(facing,face);
+        level.setBlock(head.west(2),Blocks.REDSTONE_BLOCK.defaultBlockState(),2);
         level.setBlock(head.west(),base,2);
         level.setBlock(head,tip,2);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
