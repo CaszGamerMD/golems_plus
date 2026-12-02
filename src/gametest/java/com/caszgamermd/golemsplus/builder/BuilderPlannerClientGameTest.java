@@ -429,6 +429,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
         var clicked=new java.util.concurrent.atomic.AtomicLong(0);
         var accepted=new java.util.concurrent.atomic.AtomicLong(0);
         var first=new java.util.concurrent.atomic.AtomicLong(0);
+        var firstPhysical=new java.util.concurrent.atomic.AtomicLong(0);
         var firstTick=new java.util.concurrent.atomic.AtomicLong(-1);
         var startTick=new java.util.concurrent.atomic.AtomicLong(-1);
         var placed=new java.util.concurrent.atomic.AtomicInteger(0);
@@ -463,7 +464,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                 }
                 return List.copyOf(out);
             });
-            require(!floorCells.isEmpty(),"No physical floor targets");
+            require(floorCells.size()==10216,"HAND floor audit target count differs from endurance reference: "+floorCells.size());
             System.out.println("[HAND STARTUP FIXTURE] occupied="+cells.size()+" basement="+basement
                     +" floorY="+floor+" farmland="+farmland+" scoredFloor="+floorCells.size());
             byte[] data=BuilderPlacementSnapshot.encode("Original HAND",cells,List.of());
@@ -517,7 +518,8 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.runOnClient(mc->{
                 var field=mc.gui.screen().children().stream()
                         .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
-                        .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+                        .map(net.minecraft.client.gui.components.EditBox.class::cast)
+                        .min(java.util.Comparator.comparingInt(net.minecraft.client.gui.components.EditBox::getX)).orElseThrow();
                 field.setValue(Integer.toString(floor));
             });
             click(context,"APPLY Y");
@@ -554,13 +556,16 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.waitTicks(8);
             // Observe the actual server, not the client rendering or delayed UI
             // acknowledgement. Until the first match, inspect each server tick.
+            var sampleAt=new java.util.concurrent.atomic.AtomicLong(0);
+            var sampleTick=new java.util.concurrent.atomic.AtomicLong(0);
+            var lowSince=new java.util.concurrent.atomic.AtomicLong(0);
             net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(s->{
                 if(!armed.get())return;
                 var level=s.overworld();
                 if(!(level.getBlockEntity(station) instanceof WorkerStationBlockEntity t))return;
                 long now=System.nanoTime(),tick=level.getGameTime();
                 if(accepted.get()==0&&t.activeOrder()!=null){
-                    accepted.set(now);startTick.set(tick);
+                    accepted.set(now);startTick.set(tick);sampleAt.set(now);sampleTick.set(tick);
                     System.out.println("[HAND STARTUP ACCEPTED] clickToAcceptedMs="+((now-clicked.get())/1_000_000)
                             +" tick="+tick+" ledger="+t.builderWorkDone()+" clearing="+t.builderClearCursor());
                 }
@@ -568,7 +573,11 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                 if(first.get()==0){
                     for(var cell:floorCells){
                         var live=level.getBlockState(cell.pos());
-                        if(live.isAir()||!BuilderPlacementState.matches(live,cell.state()))continue;
+                        if(live.isAir())continue;
+                        if(firstPhysical.compareAndSet(0,System.nanoTime()))
+                            System.out.println("[HAND STARTUP FIRST PHYSICAL] clickToFirstMs="+((firstPhysical.get()-clicked.get())/1_000_000)
+                                    +" serverTicksAfterAcceptance="+(tick-startTick.get())+" pos="+cell.pos()+" state="+live);
+                        if(!BuilderPlacementState.matches(live,cell.state()))continue;
                         first.set(System.nanoTime());firstTick.set(tick);
                         System.out.println("[HAND STARTUP FIRST BLOCK] clickToFirstMs="+((first.get()-clicked.get())/1_000_000)
                                 +" acceptedToFirstMs="+((first.get()-accepted.get())/1_000_000)
@@ -577,6 +586,15 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                     }
                 }
                 if((tick-startTick.get())%100==0){
+                    if(tick>sampleTick.get()){
+                        double tps=(tick-sampleTick.get())*1_000_000_000.0/Math.max(1,now-sampleAt.get());
+                        if(tps<15)lowSince.compareAndSet(0,sampleAt.get());else lowSince.set(0);
+                        System.out.println("[HAND STARTUP TPS] actual="+tps+" requested=20");
+                        sampleAt.set(now);sampleTick.set(tick);
+                        if(lowSince.get()!=0&&now-lowSince.get()>=300_000_000_000L){
+                            result.set("LOW_TPS");armed.set(false);
+                        }
+                    }
                     int count=physicalDomeCount(level,floorCells);
                     placed.set(count);
                     System.out.println("[HAND STARTUP PROGRESS] floor="+count+"/"+floorCells.size()
@@ -612,6 +630,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             System.out.println("[HAND STARTUP RESULT] outcome="+outcome+" firstBlockMs="
                     +(first.get()==0?-1:(first.get()-clicked.get())/1_000_000)+" acceptedMs="
                     +(accepted.get()==0?-1:(accepted.get()-clicked.get())/1_000_000)
+                    +" firstPhysicalMs="+(firstPhysical.get()==0?-1:(firstPhysical.get()-clicked.get())/1_000_000)
                     +" firstBlockTicksAfterAcceptance="+(first.get()==0?-1:firstTick.get()-startTick.get())
                     +" floor="+placed.get()+"/"+floorCells.size()+" elapsedMs="+((System.nanoTime()-clicked.get())/1_000_000));
             context.takeScreenshot("hand-startup-final");
