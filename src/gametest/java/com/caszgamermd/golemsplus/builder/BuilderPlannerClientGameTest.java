@@ -30,7 +30,8 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
     private static WorkerStationBlockEntity table(net.minecraft.server.MinecraftServer server){
         return (WorkerStationBlockEntity)server.overworld().getBlockEntity(TABLE);
     }
-    private static void click(ClientGameTestContext context,String label){
+    private static void click(ClientGameTestContext context,String label){click(context,label,()->{});}
+    private static void click(ClientGameTestContext context,String label,Runnable beforePress){
         double[] xy=context.computeOnClient(mc->{
             var screen=mc.gui.screen();
             require(screen instanceof BuilderPlannerScreen,"Planner not open: "+screen);
@@ -49,6 +50,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                 (button.getY()+button.getHeight()/2.0)*window.getScreenHeight()/window.getGuiScaledHeight()};
         });
         context.getInput().setCursorPos(xy[0],xy[1]);
+        beforePress.run();
         context.getInput().pressMouse(0);
         context.waitTicks(8);
         System.out.println("[PLANNER UI CLICK] "+label);
@@ -416,7 +418,211 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             System.out.println("[PLANNER CLIENT PASS] rendered UI, mouse clicks, real network and physical build");
         }catch(Exception e){throw new RuntimeException("Original Dome client scenario failed",e);}
     }
+    /** Full original HAND snapshot through normal client upload, followed by
+     * real UI start at 20 TPS. Never truncate the job to its first layer:
+     * doing so would remove the very planning overhead being measured. */
+    private static void runHandStartup(ClientGameTestContext context){
+        final int floor=80;
+        final BlockPos station=new BlockPos(0,floor,2),crate=new BlockPos(2,floor,1);
+        final BlockPos anchor=new BlockPos(7,floor+65,87);
+        var armed=new java.util.concurrent.atomic.AtomicBoolean(false);
+        var clicked=new java.util.concurrent.atomic.AtomicLong(0);
+        var accepted=new java.util.concurrent.atomic.AtomicLong(0);
+        var first=new java.util.concurrent.atomic.AtomicLong(0);
+        var firstTick=new java.util.concurrent.atomic.AtomicLong(-1);
+        var startTick=new java.util.concurrent.atomic.AtomicLong(-1);
+        var placed=new java.util.concurrent.atomic.AtomicInteger(0);
+        var result=new java.util.concurrent.atomic.AtomicReference<String>("");
+        try(var game=context.worldBuilder().create()){
+            var server=game.getServer();
+            var path=java.nio.file.Path.of(System.getenv("HAND_SCHEMATIC"));
+            var digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(java.nio.file.Files.readAllBytes(path)));
+            require(digest.equals("97638393d33ae4ba8c80ed3b59d2f9be2eabc8e79050ec01ad65771cabb54487"),"HAND checksum mismatch");
+            var original=LitematicFileReader.readSolids(path);
+            require(original.blocks().size()==327441,"HAND occupied count mismatch");
+            var cells=new ArrayList<LitematicFileReader.Block>();
+            int basement=0,farmland=0;
+            for(var b:original.blocks()){
+                var at=anchor.offset(b.x(),b.y(),b.z());
+                if(at.getY()<floor)basement++;
+                if(at.getY()==floor&&BuilderFarmSoil.farmland(b))farmland++;
+                cells.add(new LitematicFileReader.Block(at.getX(),at.getY(),at.getZ(),b.state()));
+            }
+            require(basement==70857&&farmland==5064,"Wrong HAND floor");
+            // Independent audit only: no construction plan cache or worker assignments
+            // created by the test before pressing Start.
+            var floorCells=server.computeOnServer(s->{
+                var out=new ArrayList<DomeCell>();
+                var marked=BuilderHopperMarkers.replace(cells);
+                for(var b:marked){
+                    if(b.y()!=floor||BuilderVegetation.ignoreSchematicState(b.state()))continue;
+                    var want=BuilderBlockResolver.expectedState(b.state(),BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+                    if(want!=null&&!BuilderPlacementState.optionalWaterFlow(want))
+                        out.add(new DomeCell(new BlockPos(b.x(),b.y(),b.z()),want));
+                }
+                return List.copyOf(out);
+            });
+            require(!floorCells.isEmpty(),"No physical floor targets");
+            System.out.println("[HAND STARTUP FIXTURE] occupied="+cells.size()+" basement="+basement
+                    +" floorY="+floor+" farmland="+farmland+" scoredFloor="+floorCells.size());
+            byte[] data=BuilderPlacementSnapshot.encode("Original HAND",cells,List.of());
+            require(data.length<=BuilderUploadNetworking.MAX_BYTES,"Full HAND upload too large");
+            server.runCommand("gamemode creative @a");
+            server.runCommand("tp @a 0.5 "+floor+" 0.5");
+            server.runOnServer(s->{
+                s.tickRateManager().setTickRate(20.0F);
+                var level=s.overworld();
+                for(int cx=-1;cx<=8;cx++)for(int cz=-1;cz<=9;cz++)level.getChunk(cx,cz);
+            });
+            server.runCommand("forceload add -16 -16 143 159");
+            server.runCommand("fill -10 "+(floor-1)+" -10 130 "+(floor-1)+" 155 minecraft:stone");
+            server.runCommand("fill -10 "+floor+" -10 130 "+floor+" 155 minecraft:air");
+            server.runOnServer(s->{
+                s.overworld().setBlock(station,WorksiteContent.BUILDER_TABLE.defaultBlockState(),3);
+                s.overworld().setBlock(crate,WorksiteContent.CREATIVE_CRATE.defaultBlockState(),3);
+            });
+            context.runOnClient(mc->mc.options.guiScale().set(2));
+            context.getInput().resizeWindow(1600,1000);
+            context.waitFor(mc->mc.level!=null&&mc.level.getBlockState(station).is(WorksiteContent.BUILDER_TABLE));
+            Runnable openHand=()->{
+                context.getInput().lookAt(station);
+                context.waitTicks(3);
+                context.getInput().pressMouse(1);
+                context.waitForScreen(BuilderPlannerScreen.class);
+                context.waitTicks(8);
+            };
+            openHand.run();
+            long uploadStart=System.nanoTime();
+            context.runOnClient(mc->{
+                UUID token=UUID.randomUUID();
+                int count=(data.length+BuilderUploadNetworking.PART_SIZE-1)/BuilderUploadNetworking.PART_SIZE;
+                for(int i=0;i<count;i++){
+                    int from=i*BuilderUploadNetworking.PART_SIZE;
+                    ClientPlayNetworking.send(new BuilderUploadNetworking.Piece(station,token,i,count,data.length,
+                            anchor,0,0,"Original HAND",true,java.util.Arrays.copyOfRange(data,from,
+                            Math.min(data.length,from+BuilderUploadNetworking.PART_SIZE))));
+                }
+            });
+            boolean imported=false;
+            for(int i=0;i<180;i++){
+                imported=server.computeOnServer(s->((WorkerStationBlockEntity)s.overworld().getBlockEntity(station)).builderJobs().size()==1);
+                if(imported)break;
+                context.waitTicks(20);
+            }
+            require(imported,"Full HAND upload not accepted");
+            System.out.println("[HAND STARTUP IMPORT] elapsedMs="+((System.nanoTime()-uploadStart)/1_000_000)+" bytes="+data.length);
+            context.waitTicks(20);
+            click(context,"IGNORE CROPS/PLANTS: OFF");
+            context.runOnClient(mc->{
+                var field=mc.gui.screen().children().stream()
+                        .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                        .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+                field.setValue(Integer.toString(floor));
+            });
+            click(context,"APPLY Y");
+            click(context,"Y+ UP");
+            require(server.computeOnServer(s->{
+                var t=(WorkerStationBlockEntity)s.overworld().getBlockEntity(station);
+                return t.builderStartY()==floor&&t.builderHeightMode()==BuilderMaterialRules.FROM_Y_UP&&t.builderIgnorePlants();
+            }),"HAND UI height/crop scope not applied");
+            for(int i=1;i<8;i++)click(context,"CREW +");
+            click(context,"STORAGE");
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitForScreen(null);
+            context.getInput().lookAt(crate);
+            context.waitTicks(3);
+            context.getInput().pressMouse(1);
+            context.waitTicks(8);
+            require(server.computeOnServer(s->crate.equals(((WorkerStationBlockEntity)s.overworld().getBlockEntity(station)).builderMaterialStorage())),"HAND crate link failed");
+            openHand.run();
+            server.runOnServer(s->{
+                var level=s.overworld();
+                var t=(WorkerStationBlockEntity)level.getBlockEntity(station);
+                var owner=s.getPlayerList().getPlayers().getFirst();
+                require(t.crewTarget()==8&&t.activeOrder()==null,"HAND crew/job state not ready");
+                for(int i=0;i<8;i++){
+                    var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+                    worker.assign(station,owner.getUUID());
+                    worker.setPos(3.5+i%2,floor,3.5+i/2);
+                    level.addFreshEntity(worker);
+                    require(t.registerBuilderWorker(worker.getUUID()),"HAND worker registration failed");
+                }
+                require(floorCells.stream().allMatch(cell->level.getBlockState(cell.pos()).isAir()),"Floor was not empty at START");
+                require(t.builderClearCursor()==0&&t.builderWorkDone()==0,"Job ledger was pre-completed");
+            });
+            context.waitTicks(8);
+            // Observe the actual server, not the client rendering or delayed UI
+            // acknowledgement. Until the first match, inspect each server tick.
+            net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(s->{
+                if(!armed.get())return;
+                var level=s.overworld();
+                if(!(level.getBlockEntity(station) instanceof WorkerStationBlockEntity t))return;
+                long now=System.nanoTime(),tick=level.getGameTime();
+                if(accepted.get()==0&&t.activeOrder()!=null){
+                    accepted.set(now);startTick.set(tick);
+                    System.out.println("[HAND STARTUP ACCEPTED] clickToAcceptedMs="+((now-clicked.get())/1_000_000)
+                            +" tick="+tick+" ledger="+t.builderWorkDone()+" clearing="+t.builderClearCursor());
+                }
+                if(accepted.get()==0)return;
+                if(first.get()==0){
+                    for(var cell:floorCells){
+                        var live=level.getBlockState(cell.pos());
+                        if(live.isAir()||!BuilderPlacementState.matches(live,cell.state()))continue;
+                        first.set(System.nanoTime());firstTick.set(tick);
+                        System.out.println("[HAND STARTUP FIRST BLOCK] clickToFirstMs="+((first.get()-clicked.get())/1_000_000)
+                                +" acceptedToFirstMs="+((first.get()-accepted.get())/1_000_000)
+                                +" serverTicksAfterAcceptance="+(tick-startTick.get())+" pos="+cell.pos()+" state="+live);
+                        break;
+                    }
+                }
+                if((tick-startTick.get())%100==0){
+                    int count=physicalDomeCount(level,floorCells);
+                    placed.set(count);
+                    System.out.println("[HAND STARTUP PROGRESS] floor="+count+"/"+floorCells.size()
+                            +" tick="+(tick-startTick.get())+" elapsedMs="+((now-clicked.get())/1_000_000)
+                            +" clearing="+t.builderClearCursor()+" ledger="+t.builderWorkDone()+" problem="+t.problem());
+                    if(count==floorCells.size()){
+                        result.set("PASS");armed.set(false);
+                        System.out.println("[HAND STARTUP FLOOR PASS] floor="+count+"/"+floorCells.size()
+                                +" clickToFloorMs="+((System.nanoTime()-clicked.get())/1_000_000));
+                    }
+                }
+            });
+            context.takeScreenshot("hand-startup-before-start");
+            click(context,"START",()->{
+                clicked.set(System.nanoTime());armed.set(true);
+                System.out.println("[HAND STARTUP CLICK] normal UI START; requestedTPS=20");
+            });
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitForScreen(null);
+            context.getInput().lookAt(new BlockPos(64,floor,64));
+            // Keep 20 TPS for the entire floor. Wall-clock bound prevents a
+            // slow integrated server from silently extending the test.
+            long lastProgress=System.nanoTime();
+            int best=0;
+            while(result.get().isEmpty()&&System.nanoTime()-clicked.get()<1_500_000_000_000L){
+                context.waitTicks(20);
+                if(placed.get()>best){best=placed.get();lastProgress=System.nanoTime();}
+                if(accepted.get()==0&&System.nanoTime()-clicked.get()>120_000_000_000L){result.set("START_NOT_ACCEPTED");break;}
+                if(System.nanoTime()-lastProgress>300_000_000_000L){result.set("NO_FLOOR_PROGRESS");break;}
+            }
+            armed.set(false);
+            String outcome=result.get().isEmpty()?"TIME_LIMIT":result.get();
+            System.out.println("[HAND STARTUP RESULT] outcome="+outcome+" firstBlockMs="
+                    +(first.get()==0?-1:(first.get()-clicked.get())/1_000_000)+" acceptedMs="
+                    +(accepted.get()==0?-1:(accepted.get()-clicked.get())/1_000_000)
+                    +" firstBlockTicksAfterAcceptance="+(first.get()==0?-1:firstTick.get()-startTick.get())
+                    +" floor="+placed.get()+"/"+floorCells.size()+" elapsedMs="+((System.nanoTime()-clicked.get())/1_000_000));
+            context.takeScreenshot("hand-startup-final");
+            require(outcome.equals("PASS")&&first.get()!=0,"HAND startup "+outcome);
+            System.out.println("[PLANNER HAND STARTUP PASS] actual UI START and physically complete first layer");
+            System.out.println("[PLANNER CLIENT PASS] HAND startup");
+        }catch(Exception e){throw new RuntimeException("HAND startup test failed",e);}
+        finally{armed.set(false);}
+    }
     @Override public void runTest(ClientGameTestContext context){
+        if("true".equals(System.getenv("GOLEMS_CLIENT_HAND_STARTUP"))){runHandStartup(context);return;}
         if(domeBuild()){runDome(context);return;}
         try(var game=context.worldBuilder().create()){
             var server=game.getServer();
