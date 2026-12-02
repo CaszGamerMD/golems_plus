@@ -1309,7 +1309,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
         boolean leaf=com.caszgamermd.golemsplus.builder.BuilderWaterPass.livingWetCoral(state)
                 ||state.contains("rail[")||state.startsWith("minecraft:glow_lichen[")
                 ||state.startsWith("minecraft:hopper[")
-                ||state.contains("pressure_plate[")||state.startsWith("minecraft:lever[")||state.contains("_button[");
+                ||state.contains("pressure_plate[")||state.startsWith("minecraft:lever[")||state.contains("_button[")
+                ||state.startsWith("minecraft:end_rod[");
         if(!leaf)return false;
         boolean other=false;
         for(int i=builderCursor;i<steps.size();i++)if(i!=index&&!builderFinishedSteps.contains(i)&&!lateFluidSteps.contains(i)
@@ -1397,6 +1398,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 ||state.startsWith("minecraft:hopper[")
                 ||state.startsWith("minecraft:glow_lichen[")||state.contains("pressure_plate[")
                 ||state.startsWith("minecraft:lever[")||state.contains("_button[")
+                ||state.startsWith("minecraft:end_rod[")
                 ||state.startsWith("minecraft:redstone_wire[")||state.startsWith("minecraft:redstone_torch[")
                 ||state.startsWith("minecraft:redstone_wall_torch[");
     }

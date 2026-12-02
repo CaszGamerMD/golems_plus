@@ -778,7 +778,8 @@ public final class BuilderConstructionPlanner {
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
-                                 ||BuilderAnchorSchedule.attachedControl(state.state()))
+                                ||state.state().is(net.minecraft.world.level.block.Blocks.END_ROD)
+                                ||BuilderAnchorSchedule.attachedControl(state.state()))
                             &&BuilderFlight.canAccessRailWork(world,worker,target,bodyBlocking)
                         ||!creative&&pending.size()<=24&&BuilderFlight.canAccessRoofWork(world,worker,target,bodyBlocking));
             if(creative&&!propeller)continue;

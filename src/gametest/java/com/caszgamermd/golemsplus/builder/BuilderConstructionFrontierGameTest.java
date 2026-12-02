@@ -281,6 +281,41 @@ public final class BuilderConstructionFrontierGameTest {
             }
         });
     }
+    /** A blocked decoration must not strand independent physical repairs.
+     * Deferral is not a valid skip: the original rod must be retried. */
+    @GameTest(maxTicks=100,skyAccess=true)
+    public void stalledEndRodDoesNotBlockIndependentRepair(GameTestHelper h){
+        floor(h);
+        var world=h.getLevel();
+        BlockPos rod=h.absolutePos(new BlockPos(4,2,4));
+        BlockPos independent=h.absolutePos(new BlockPos(2,3,5));
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        mob.setPropellerEnabled(true);
+        var table=planner(h,mob,2);
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(rod.getX(),rod.getY(),rod.getZ(),
+                "minecraft:end_rod[facing=up]","minecraft:end_rod"),
+            new BuilderConstructionPlan.Step(independent.getX(),independent.getY(),independent.getZ(),
+                "minecraft:stone","minecraft:stone"));
+        if(table.builderActiveLayer(steps)!=rod.getY()
+                ||!table.deferStalledBuilderGroup(steps)
+                ||table.builderStepFinished(0)
+                ||table.builderStepInActivePhase(steps,0)
+                ||!table.builderStepInActivePhase(steps,1)){
+            h.fail("Blocked rod did not defer without marking it finished");return;
+        }
+        if(table.claimPreferredBuilderZoneStep(mob.getUUID(),List.of(0,1),steps,1)!=1){
+            h.fail("Independent repair did not become claimable");return;
+        }
+        world.setBlock(independent,Blocks.STONE.defaultBlockState(),3);
+        if(!table.completeBuilderStep(mob.getUUID(),1)
+                ||table.builderStepFinished(0)
+                ||!table.builderStepInActivePhase(steps,0)){
+            h.fail("Deferred rod was not returned to the physical work frontier");return;
+        }
+        System.out.println("[END ROD DEFER PASS] independent work continues, rod still required");
+        h.succeed();
+    }
     @GameTest(maxTicks=100,skyAccess=true)
     public void roofFrontAvoidsSealingUnfinishedPocket(GameTestHelper h){
         floor(h);
