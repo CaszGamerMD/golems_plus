@@ -103,6 +103,46 @@ public final class BuilderIgnoredPlantProgressGameTest {
         }catch(Exception e){h.fail("Natural target planning failed: "+e);}
     }
     @GameTest(maxTicks=100,skyAccess=true)
+    public void wetVegetationFilterPreservesAllSavedIndices(GameTestHelper h){
+        try{
+            var cells=new java.util.ArrayList<LitematicFileReader.Block>();
+            // Reproduce a 47-index discrepancy using a small fixture:
+            // each wet plant has a host and a waterlogging pass.
+            for(int i=0;i<47;i++)cells.add(new LitematicFileReader.Block(i,64,0,
+                    "minecraft:glow_lichen[waterlogged=true,north=true]"));
+            cells.add(new LitematicFileReader.Block(0,65,0,"minecraft:stone"));
+            var schematic=BuilderPlacementSnapshot.decode(
+                    BuilderPlacementSnapshot.encode("Wet plants",cells,List.of()));
+            var site=BuilderPlacementSnapshot.worldSpaceSite();
+            var original=BuilderConstructionPlan.create(schematic,site,false);
+            var filtered=BuilderConstructionPlan.create(schematic,site,true);
+            if(original.steps().size()!=95||filtered.steps().size()!=95
+                    ||filtered.steps().stream().filter(BuilderConstructionPlan.Step::ignorePlant).count()!=94
+                    ||!filtered.required().equals(java.util.Map.of("minecraft:stone",1L))){
+                h.fail("Optional wet vegetation changed claim count or demanded materials: "
+                        +original.steps().size()+"/"+filtered.steps().size()
+                        +" required="+filtered.required());return;
+            }
+            for(int i=0;i<original.steps().size();i++){
+                var x=original.steps().get(i);var y=filtered.steps().get(i);
+                if(x.x()!=y.x()||x.y()!=y.y()||x.z()!=y.z()
+                        ||!x.encodedState().equals(y.encodedState())){
+                    h.fail("Optional vegetation moved saved claim index "+i);return;
+                }
+            }
+            var f=setup(h,original.steps().size());
+            if(f==null)return;
+            f.table.reconcileBuilderWork(filtered.steps());
+            if(f.table.builderCursor()!=94||f.table.builderWorkTotal()!=1
+                    ||f.table.builderWorkDone()!=0
+                    ||f.table.claimBuilderZoneStep(f.worker,List.of(94),filtered.steps())!=94){
+                h.fail("Ignored wet vegetation still blocks the first real construction step");return;
+            }
+            System.out.println("[WET VEGETATION INDEX PASS] 47 water passes retained; 94 virtual skips, one real stone");
+            h.succeed();
+        }catch(Exception e){h.fail("Wet vegetation filter regression: "+e);}
+    }
+    @GameTest(maxTicks=100,skyAccess=true)
     public void excludedBasementDoesNotBecomePhysicalFrontier(GameTestHelper h){
         var f=setup(h,3);
         if(f==null)return;

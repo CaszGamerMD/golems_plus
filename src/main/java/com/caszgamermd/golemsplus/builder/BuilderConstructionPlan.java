@@ -85,9 +85,13 @@ public final class BuilderConstructionPlan {
             // Keep the saved index, but never require a generated head.
             boolean deferredCrop=BuilderFarmSoil.fieldCrop(b.state())
                     &&BuilderFarmSoil.farmland(byCell.get(new BuilderMultiblock.Cell(b.x(),b.y()-1,b.z())));
-            boolean ignored=pistonHead||deferredCrop||BuilderNaturalTargets.skip(b.state())
+            boolean permanentlyIgnored=pistonHead||deferredCrop||BuilderNaturalTargets.skip(b.state());
+            boolean ignored=permanentlyIgnored
                     ||ignorePlants&&BuilderVegetation.ignoreSchematicState(b.state());
-            boolean waterlogged=!ignored&&BuilderWaterPass.isWaterlogged(b.state());
+            // Optional filters change eligibility, NEVER the saved claim
+            // sequence. Resolve the same waterlog companion as the unfiltered
+            // import even when both actions will be virtual completions.
+            boolean waterlogged=!permanentlyIgnored&&BuilderWaterPass.isWaterlogged(b.state());
             // Preserve farmland intent in the indexed step; the resolver supplies dirt.
             // Live coral needs water from its very first world update.
             // Retain the ordinary two claim indices; the second simply
@@ -97,7 +101,7 @@ public final class BuilderConstructionPlan {
             boolean verifyPiston=pistonHead;
             boolean verifyFlow=BuilderDeferredState.flowing(dry);
             if(pistonBases.contains(BuilderMultiblock.cell(b)))dry=BuilderPistonWork.neutral(dry);
-            var resolved=ignored||incompletePair?null:
+            var resolved=permanentlyIgnored||incompletePair?null:
                     resolve.apply(dry);
             if(waterlogged&&resolve.apply(b.state())==null)resolved=null;
             var world=site.locate(new BuilderMaterialPlan.Placement(
@@ -121,7 +125,7 @@ public final class BuilderConstructionPlan {
             // silently construct half a door/bed/plant and call it done.
             String encoded=verifyPiston?BuilderPistonWork.verificationStep(dry):
                     verifyFlow?BuilderDeferredState.flowStep(dry):
-                    incompletePair&&!ignored?"golems_plus:unpaired_multiblock|"+dry:dry;
+                    incompletePair&&!permanentlyIgnored?"golems_plus:unpaired_multiblock|"+dry:dry;
             // Each paired item creates ONE claim, ONE material demand and
             // ONE completion entry; the companion is verified on placement.
             steps.add(new Step(world.x(),world.y(),world.z(),
@@ -129,8 +133,9 @@ public final class BuilderConstructionPlan {
             if(item!=null)quantities.merge(item,1L,Long::sum);
             if(waterlogged&&resolved!=null){
                 steps.add(new Step(world.x(),world.y(),world.z(),
-                        BuilderWaterPass.waterlog(b.state()),BuilderWaterPass.WATER_BUCKET));
-                quantities.merge(BuilderWaterPass.WATER_BUCKET,1L,Long::sum);
+                        BuilderWaterPass.waterlog(b.state()),
+                        ignored?null:BuilderWaterPass.WATER_BUCKET,ignored));
+                if(!ignored)quantities.merge(BuilderWaterPass.WATER_BUCKET,1L,Long::sum);
             }
         }
         steps.sort(java.util.Comparator.comparingInt(Step::y)
