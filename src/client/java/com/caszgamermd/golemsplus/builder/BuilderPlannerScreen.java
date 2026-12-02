@@ -51,6 +51,8 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
     private final List<Button> scopeButtons=new ArrayList<>();
     private final Map<Integer,Button> jobTabs=new HashMap<>();
     private static final Map<BlockPos,List<String>> DEBUG_LOG=new HashMap<>();
+    private static final Map<BlockPos,BuilderDiagnostics.Report> LAST_REPORT=new HashMap<>();
+    private BuilderDiagnostics.Report seenReport;
     private static boolean echoDebugChat=false;
     public static void registerDiagnostics(){
         ClientPlayNetworking.registerGlobalReceiver(BuilderDiagnostics.Report.TYPE,(report,context)->
@@ -58,17 +60,16 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
                 var log=DEBUG_LOG.computeIfAbsent(report.table(),key->new ArrayList<>());
                 log.add(report.message());
                 while(log.size()>8)log.removeFirst();
-                while(DEBUG_LOG.size()>32)DEBUG_LOG.remove(DEBUG_LOG.keySet().iterator().next());
+                LAST_REPORT.put(report.table(),report);
+                while(DEBUG_LOG.size()>32){
+                    BlockPos oldest=DEBUG_LOG.keySet().iterator().next();
+                    DEBUG_LOG.remove(oldest);LAST_REPORT.remove(oldest);
+                }
                 if(echoDebugChat&&context.client().player!=null)
                     context.client().player.sendSystemMessage(Component.literal("[Builder] "+report.message()));
-                if(context.client().screen instanceof BuilderPlannerScreen screen
-                        &&screen.menu.stationPos().equals(report.table())){
-                    screen.notice=report.message();
-                    screen.debugScroll=0;
-                }
             }));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT
-                .register((handler,minecraft)->DEBUG_LOG.clear());
+                .register((handler,minecraft)->{DEBUG_LOG.clear();LAST_REPORT.clear();});
     }
     private static String scopeLabel(int mode,int y){
         return switch(mode){case 1->"Y+ : build from "+y+" upward";
@@ -119,6 +120,10 @@ public final class BuilderPlannerScreen extends WorkerStationScreen {
     }
     @Override protected void containerTick(){
         super.containerTick();
+        var report=LAST_REPORT.get(menu.stationPos());
+        if(report!=null&&report!=seenReport){
+            seenReport=report;notice=report.message();debugScroll=0;
+        }
         var t=station();
         if(t==null)return;
         int count=t.builderJobs().size(),selected=t.selectedBuilderJob();
