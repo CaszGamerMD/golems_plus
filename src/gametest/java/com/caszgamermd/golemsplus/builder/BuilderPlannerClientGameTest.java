@@ -74,6 +74,22 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
         context.waitTicks(15);
     }
     private static final String LITE_NAME="Client planner fixture";
+    private static boolean largeBuild(){
+        return "true".equals(System.getenv("GOLEMS_CLIENT_LARGE_BUILD"));
+    }
+    private static int width(){return largeBuild()?10:3;}
+    private static int depth(){return largeBuild()?10:2;}
+    private static int height(){return largeBuild()?4:1;}
+    private static BlockPos sourceOrigin(){return largeBuild()?new BlockPos(9,200,-10):new BlockPos(9,200,1);}
+    private static boolean included(int x,int y,int z){
+        return y==0||x==0||z==0||x==width()-1||z==depth()-1;
+    }
+    private static List<BlockPos> expectedBlocks(){
+        var cells=new ArrayList<BlockPos>();
+        for(int y=0;y<height();y++)for(int x=0;x<width();x++)for(int z=0;z<depth();z++)
+            if(included(x,y,z))cells.add(ORIGIN.offset(x,y,z));
+        return List.copyOf(cells);
+    }
     private static boolean litematica(){
         return "true".equals(System.getenv("GOLEMS_LITEMATICA_CLIENT"));
     }
@@ -95,10 +111,10 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                 var selection=selectionClass.getConstructor().newInstance();
                 selectionClass.getMethod("setName",String.class).invoke(selection,LITE_NAME);
                 var box=boxClass.getConstructor(BlockPos.class,BlockPos.class,String.class)
-                        .newInstance(new BlockPos(9,199,1),new BlockPos(11,200,2),"Fixture");
+                        .newInstance(sourceOrigin().below(),sourceOrigin().offset(width()-1,height()-1,depth()-1),"Fixture");
                 selectionClass.getMethod("addSubRegionBox",boxClass,boolean.class).invoke(selection,box,true);
                 selectionClass.getMethod("setExplicitOrigin",BlockPos.class)
-                        .invoke(selection,new BlockPos(9,200,1));
+                        .invoke(selection,sourceOrigin());
                 var saveInfo=infoClass.getConstructor(boolean.class,boolean.class,boolean.class,boolean.class)
                         .newInstance(false,false,true,false);
                 Object log=java.lang.reflect.Proxy.newProxyInstance(consumer.getClassLoader(),
@@ -139,8 +155,8 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                         .getMethod("getSchematicWorld").invoke(null);
                 if(!(ghost instanceof net.minecraft.world.level.BlockGetter g))return false;
                 if(!g.getBlockState(new BlockPos(5,199,5)).is(Blocks.GOLD_BLOCK))return false;
-                for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
-                    if(!g.getBlockState(new BlockPos(x,200,z)).is(Blocks.SMOOTH_STONE))return false;
+                for(BlockPos p:expectedBlocks())
+                    if(!g.getBlockState(p).is(Blocks.SMOOTH_STONE))return false;
                 return true;
             }catch(Exception ex){throw new IllegalStateException(ex);}
         });
@@ -158,8 +174,8 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
         try(var game=context.worldBuilder().create()){
             var server=game.getServer();
             server.runCommand("gamemode creative @a");
-            server.runCommand("fill -4 199 -4 12 199 12 minecraft:stone");
-            server.runCommand("fill -4 200 -4 12 203 12 minecraft:air");
+            server.runCommand("fill -4 199 -12 24 199 24 minecraft:stone");
+            server.runCommand("fill -4 200 -12 24 204 24 minecraft:air");
             server.runCommand("tp @a 0.5 200 0.5");
             server.runOnServer(s->{
                 var level=s.overworld();
@@ -174,19 +190,28 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.waitFor(mc->mc.level!=null
                     &&mc.level.getBlockState(TABLE).is(WorksiteContent.BUILDER_TABLE));
             if(litematica()){
-                server.runCommand("fill 9 199 1 11 199 2 minecraft:air");
-                server.runCommand("setblock 9 199 1 minecraft:gold_block");
-                server.runCommand("fill 9 200 1 11 200 2 minecraft:smooth_stone");
-                context.waitFor(mc->mc.level.getBlockState(new BlockPos(9,199,1)).is(Blocks.GOLD_BLOCK)
-                        &&mc.level.getBlockState(new BlockPos(11,200,2)).is(Blocks.SMOOTH_STONE));
+                server.runOnServer(s->{
+                    var level=s.overworld();
+                    for(int x=0;x<width();x++)for(int z=0;z<depth();z++){
+                        level.setBlock(sourceOrigin().offset(x,-1,z),Blocks.AIR.defaultBlockState(),3);
+                        for(int y=0;y<height();y++)
+                            level.setBlock(sourceOrigin().offset(x,y,z),
+                                    (included(x,y,z)?Blocks.SMOOTH_STONE:Blocks.AIR).defaultBlockState(),3);
+                    }
+                    level.setBlock(sourceOrigin().below(),Blocks.GOLD_BLOCK.defaultBlockState(),3);
+                });
+                context.waitFor(mc->mc.level.getBlockState(sourceOrigin().below()).is(Blocks.GOLD_BLOCK)
+                        &&expectedBlocks().stream().allMatch(p->mc.level.getBlockState(
+                                sourceOrigin().offset(p.getX()-ORIGIN.getX(),p.getY()-ORIGIN.getY(),p.getZ()-ORIGIN.getZ())).is(Blocks.SMOOTH_STONE)));
                 prepareLitematica(context);
             }
             open(context);
             context.takeScreenshot("01-empty-planner");
             var blocks=new ArrayList<LitematicFileReader.Block>();
             blocks.add(new LitematicFileReader.Block(5,199,5,"minecraft:gold_block"));
-            for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
-                blocks.add(new LitematicFileReader.Block(x,200,z,"minecraft:smooth_stone"));
+            var expected=expectedBlocks();
+            for(var p:expected)
+                blocks.add(new LitematicFileReader.Block(p.getX(),p.getY(),p.getZ(),"minecraft:smooth_stone"));
             byte[] bytes=BuilderPlacementSnapshot.encode("Client planner fixture",blocks,List.of());
             importPlacement(context,bytes);
             require(server.computeOnServer(s->table(s).builderJobs().size()==1),"Import failed");
@@ -226,37 +251,64 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.waitTicks(8);
             require(server.computeOnServer(s->CRATE.equals(table(s).builderMaterialStorage())),"Actual storage click failed");
             open(context);
+            int workers=largeBuild()?4:1;
+            for(int i=1;i<workers;i++)click(context,"CREW +");
+            require(server.computeOnServer(s->table(s).crewTarget()==workers),"Crew size UI did not apply");
             server.runOnServer(s->{
                 var player=s.getPlayerList().getPlayers().getFirst();
-                var mob=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,s.overworld());
-                mob.assign(TABLE,player.getUUID());
-                mob.setPos(3.5,200,3.5);
-                s.overworld().addFreshEntity(mob);
-                require(table(s).registerBuilderWorker(mob.getUUID()),"Fixture worker registration failed");
+                for(int i=0;i<workers;i++){
+                    var mob=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,s.overworld());
+                    mob.assign(TABLE,player.getUUID());
+                    mob.setPos(3.5+i%2,200,3.5+i/2);
+                    s.overworld().addFreshEntity(mob);
+                    require(table(s).registerBuilderWorker(mob.getUUID()),"Fixture worker registration failed");
+                }
             });
             context.waitTicks(8);
             click(context,"START");
+            long began=System.nanoTime();
+            System.out.println("[PLANNER BUILD START] expected="+expected.size()+" crew="+workers);
             require(server.computeOnServer(s->table(s).activeOrder()!=null
                     ||table(s).phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE),
                     "Start click did not start a real job");
             context.takeScreenshot("05-started");
             context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
             context.waitForScreen(null);
-            boolean complete=false;
-            for(int i=0;i<60;i++){
+            boolean complete=false,midway=false;
+            int built=0;
+            for(int i=0;i<(largeBuild()?300:60);i++){
                 context.waitTicks(20);
+                built=server.computeOnServer(s->(int)expected.stream()
+                        .filter(p->s.overworld().getBlockState(p).is(Blocks.SMOOTH_STONE)).count());
+                if(i%10==0)System.out.println("[PLANNER BUILD PROGRESS] "+built+"/"+expected.size()
+                        +" tick="+((i+1)*20)+" problem="+server.computeOnServer(s->table(s).problem()));
+                if(largeBuild()&&!midway&&built>=expected.size()/2&&built<expected.size()){
+                    context.getInput().lookAt(ORIGIN.offset(4,1,4));
+                    context.takeScreenshot("05b-halfway-world");
+                    midway=true;
+                }
                 if(server.computeOnServer(s->table(s).phase()==com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE)){
                     complete=true;break;
                 }
             }
-            require(complete,"Real construction failed to finish");
+            require(complete,"Real construction failed to finish: "+built+"/"+expected.size()
+                    +" problem="+server.computeOnServer(s->table(s).problem()));
             require(server.computeOnServer(s->{
                 var level=s.overworld();
                 if(!level.getBlockState(new BlockPos(5,199,5)).is(Blocks.STONE))return false;
-                for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
-                    if(!level.getBlockState(new BlockPos(x,200,z)).is(Blocks.SMOOTH_STONE))return false;
+                for(int x=0;x<width();x++)for(int z=0;z<depth();z++){
+                    if(!level.getBlockState(ORIGIN.offset(x,-1,z)).is(Blocks.STONE))return false;
+                    for(int y=0;y<height();y++)
+                        if(!level.getBlockState(ORIGIN.offset(x,y,z)).is(included(x,y,z)?Blocks.SMOOTH_STONE:Blocks.AIR))return false;
+                }
                 return true;
             }),"Physical build incorrect or excluded basement altered");
+            if(largeBuild()){
+                context.getInput().lookAt(ORIGIN.offset(4,1,4));
+                context.takeScreenshot("06a-finished-world");
+                System.out.println("[PLANNER MULTILAYER BUILD PASS] actual="+expected.size()+"/"+expected.size()
+                        +" crew="+workers+" elapsedMs="+((System.nanoTime()-began)/1_000_000));
+            }
             open(context);
             context.takeScreenshot("06-complete");
             if(litematica())System.out.println("[LITEMATICA CLIENT PASS] actual file, placement picker, capture, deduplication and scoped physical build");
