@@ -27,12 +27,11 @@ public final class BuilderAnchorSchedule {
     }
     /** A sparse, optional local access reservation, NOT a survival edge.
      * No world route queries and no artificial anchor demand. Start with
-     * horizontal end rods, the repeatedly confirmed HAND failure. */
+     * end rods, the repeatedly confirmed HAND failure. */
     private static void addEnclosureHolds(Probe probe,Map<BlockPos,Cell> cells,
             Map<Integer,Set<Integer>> holds,BlockPos at,int rod,BlockState state){
         if(probe==null||!state.is(Blocks.END_ROD))return;
         Direction facing=state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
-        if(facing==Direction.UP||facing==Direction.DOWN)return;
         probe.self=rod;probe.removed.clear();probe.usePlan=true;
         var walls=new ArrayList<Cell>();
         var closers=new ArrayList<Cell>();
@@ -47,7 +46,7 @@ public final class BuilderAnchorSchedule {
         Cell roof=cells.get(at.above());
         boolean capped=enclosureSolid(probe,roof,at.above());
         if(walls.size()<3&&!(capped&&walls.size()>=2))return;
-        if(capped)closers.add(roof);
+        if(capped&&facing!=Direction.DOWN)closers.add(roof);
         for(Cell closer:closers)if(closer.index()!=rod)
             holds.computeIfAbsent(closer.index(),k->new HashSet<>()).add(rod);
     }

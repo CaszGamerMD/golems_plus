@@ -227,6 +227,10 @@ public final class BuilderConstructionPlanner {
                 &&lineOfSight(world,builder,stance,target);
     }
 
+    static boolean earlyAttachment(String encoded){
+        return "minecraft:end_rod".equals(BuilderMultiblock.blockId(encoded));
+    }
+
     static double workReachFromFeet(BlockPos stance,BlockPos target){
         double dx=stance.getX()-target.getX();
         double dz=stance.getZ()-target.getZ();
@@ -637,6 +641,10 @@ public final class BuilderConstructionPlanner {
         if(!stocked.isEmpty()&&stocked.size()<pending.size()
                 &&(lookahead||Math.floorMod(world.getGameTime()/5,4)!=0))
             pending.sort(java.util.Comparator.comparingInt(idx->stocked.contains(idx)?0:1));
+        // Rare end rods should get an early physical work-pose probe while
+        // this layer is still open. This never forbids other work.
+        pending.sort(java.util.Comparator.comparingInt(idx->
+                earlyAttachment(steps.get(idx).encodedState())?0:1));
         // Soft dry-first preference, never an additional eligibility gate.
         // Keep the rotating search window: safe water remains available
         // when dry candidates are inaccessible or the crew is idle.
@@ -646,6 +654,7 @@ public final class BuilderConstructionPlanner {
         int bestWet=Integer.MAX_VALUE;
         int bestTier=Integer.MAX_VALUE;
         int bestStock=Integer.MAX_VALUE;
+        int bestAttachment=Integer.MAX_VALUE;
         int bestContact=0;
         double bestScore=Double.POSITIVE_INFINITY;
         SearchWindow previous=lookahead?null:windows.get(worker);
@@ -825,9 +834,12 @@ public final class BuilderConstructionPlanner {
                     +(scaffold?BuilderFrontierTuning.GRAPPLE_PENALTY*2:0);
             int stockRank=stocked.contains(idx)?0:1;
             int wetRank=BuilderWaterNeighborhood.releasesWater(step)?1:0;
-            if(wetRank<bestWet||wetRank==bestWet&&(stockRank<bestStock
-                    ||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore))){
+            int attachmentRank=earlyAttachment(step.encodedState())?0:1;
+            if(wetRank<bestWet||wetRank==bestWet&&(attachmentRank<bestAttachment
+                    ||attachmentRank==bestAttachment&&(stockRank<bestStock
+                    ||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore)))){
                 bestWet=wetRank;
+                bestAttachment=attachmentRank;
                 bestStock=stockRank;
                 bestTier=tier;
                 bestContact=touch;

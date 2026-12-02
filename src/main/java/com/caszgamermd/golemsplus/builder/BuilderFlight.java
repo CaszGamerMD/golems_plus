@@ -29,6 +29,18 @@ public final class BuilderFlight {
     private record FailedSegment(Vec3 from,Vec3 to){}
     // Negative results only; successful movement is always checked live.
     private static final Map<BuilderGolem,Map<FailedSegment,Long>> failedCreativeRoutes=new WeakHashMap<>();
+    // Whole-search negative memo: stationary hats at the same depot
+    // share failures, not authorization to enter or place a block.
+    private record AccessKey(BlockPos target,Vec3 feet,float width,float height,
+            boolean bodyBlocking,boolean confined){}
+    private static final Map<ServerLevel,BuilderAccessRetry<AccessKey>> failedAccess=new WeakHashMap<>();
+    private static AccessKey accessKey(BuilderGolem worker,BlockPos target,boolean bodyBlocking,boolean confined){
+        return new AccessKey(target.immutable(),worker.position(),worker.getBbWidth(),
+                worker.getBbHeight(),bodyBlocking,confined);
+    }
+    private static BuilderAccessRetry<AccessKey> accessRetry(ServerLevel level){
+        return failedAccess.computeIfAbsent(level,k->new BuilderAccessRetry<>(512,100));
+    }
 
     private static final class Flight {
         List<Vec3> path = List.of();
@@ -751,8 +763,17 @@ public final class BuilderFlight {
     public static boolean canAccessWork(ServerLevel level, BuilderGolem worker, BlockPos target,boolean bodyBlocking) {
         if (!enabled(worker) || BuilderGrappleAccess.active(worker)
                 || BuilderScaffolding.isControllingMovement(worker)) return false;
-        if(creative(worker))return safeWorkPose(level,worker,target,worker.position(),bodyBlocking)
-                ||workPose(level,worker,target,bodyBlocking)!=null||fractionalWork(level,worker,target,bodyBlocking)!=null;
+        if(creative(worker)){
+            if(safeWorkPose(level,worker,target,worker.position(),bodyBlocking))return true;
+            long now=level.getGameTime();
+            var key=accessKey(worker,target,bodyBlocking,false);
+            var memo=accessRetry(level);
+            if(memo.waiting(key,now))return false;
+            boolean found=workPose(level,worker,target,bodyBlocking)!=null
+                    ||fractionalWork(level,worker,target,bodyBlocking)!=null;
+            if(!found)memo.failed(key,now);
+            return found;
+        }
         return verticalWorkPose(level,worker,target,bodyBlocking)!=null
                 || workPose(level, worker, target,bodyBlocking) != null
                 || launchPose(level, worker, target,bodyBlocking) != null;
@@ -1229,7 +1250,14 @@ public final class BuilderFlight {
         return commitRoute(level,worker,BlockPos.containing(at),at,route);
     }
     static boolean canAccessRailWork(ServerLevel level,BuilderGolem worker,BlockPos target,boolean bodyBlocking){
-        return creative(worker)&&!findRailWorkRoute(level,worker,target,null,bodyBlocking).isEmpty();
+        if(!creative(worker))return false;
+        long now=level.getGameTime();
+        var key=accessKey(worker,target,bodyBlocking,true);
+        var memo=accessRetry(level);
+        if(memo.waiting(key,now))return false;
+        boolean found=!findRailWorkRoute(level,worker,target,null,bodyBlocking).isEmpty();
+        if(!found)memo.failed(key,now);
+        return found;
     }
     private static List<Vec3> findRailWorkRoute(ServerLevel level,BuilderGolem worker,
             BlockPos target,BlockPos footing,boolean bodyBlocking){

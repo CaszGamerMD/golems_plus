@@ -86,7 +86,7 @@ jobs:
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
       - name: Verify watchdog, plan cache and packed coordinate index
-        run: gradle --no-daemon test --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest' --tests '*BuilderHopperMarkersTest' --tests '*BuilderWaterPassTest'
+        run: gradle --no-daemon test --tests '*BuilderAccessRetryTest' --tests '*BuilderFlightProgressTest' --tests '*BuilderPlanIdentityCacheTest' --tests '*BuilderSpatialIndexTest' --tests '*BuilderHopperMarkersTest' --tests '*BuilderWaterPassTest'
       - name: Build until full completion, stall or four-hour limit
         shell: bash
         run: |
