@@ -1,0 +1,59 @@
+name: HAND startup - real Planner at 20 TPS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/hand-startup-client.yml'
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GOLEMS_CLIENT_HAND_STARTUP: 'true'
+      GOLEMS_BUILDER_SCAFFOLDING: 'false'
+      HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original HAND
+        run: echo "97638393d33ae4ba8c80ed3b59d2f9be2eabc8e79050ec01ad65771cabb54487  $HAND_SCHEMATIC" | sha256sum -c -
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Install headless graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-vulkan-drivers libgl1-mesa-dri libopenal1
+      - name: Run real Planner at normal tick rate
+        shell: bash
+        run: |
+          set -o pipefail
+          printf '\n' >> build.gradle
+          echo 'tasks.named("runClientGameTest", JavaExec) { maxHeapSize = "5g" }' >> build.gradle
+          timeout --signal=TERM --kill-after=20s 37m xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon runClientGameTest 2>&1 | tee "$RUNNER_TEMP/hand-startup.log"
+          grep -Fq '[HAND STARTUP FIRST BLOCK]' "$RUNNER_TEMP/hand-startup.log"
+          grep -Fq '[PLANNER HAND STARTUP PASS]' "$RUNNER_TEMP/hand-startup.log"
+      - name: Summarize timing
+        if: always()
+        shell: bash
+        run: |
+          if test -f "$RUNNER_TEMP/hand-startup.log"; then
+            grep -E '\[HAND STARTUP (FIXTURE|IMPORT|CLICK|ACCEPTED|FIRST BLOCK|PROGRESS|FLOOR PASS|RESULT)\]' "$RUNNER_TEMP/hand-startup.log" | tail -n 30 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-startup-evidence
+          path: |
+            ${{ runner.temp }}/hand-startup.log
+            build/run/clientGameTest/screenshots/
+            build/run/clientGameTest/logs/
+            build/run/clientGameTest/crash-reports/
+          if-no-files-found: warn
