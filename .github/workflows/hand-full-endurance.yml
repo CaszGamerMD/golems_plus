@@ -32,6 +32,7 @@ on:
       - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandFullGameTest.java'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderIgnoredPlantProgressGameTest.java'
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderConstructionFrontierGameTest.java'
       - '.github/workflows/hand-full-endurance.yml'
 permissions:
   contents: read

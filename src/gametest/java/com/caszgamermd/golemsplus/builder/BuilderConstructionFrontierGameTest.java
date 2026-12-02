@@ -22,6 +22,9 @@ public final class BuilderConstructionFrontierGameTest {
     }
     private static BuilderGolem worker(GameTestHelper h,BlockPos at){
         var w=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,h.getLevel());
+        // This suite asserts grounded A* stances and walking clearance.
+        // Production construction hats default to unrestricted 3D flight.
+        w.setPropellerEnabled(false);
         w.setPos(at.getX()+.5,at.getY(),at.getZ()+.5);
         h.getLevel().addFreshEntity(w);
         return w;
@@ -244,6 +247,8 @@ public final class BuilderConstructionFrontierGameTest {
         floor(h);
         BlockPos rod=h.absolutePos(new BlockPos(4,2,4));
         var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        // Keep the new enclosure regression on the production hat mode.
+        mob.setPropellerEnabled(true);
         var table=planner(h,mob,5);
         var steps=List.of(
             new BuilderConstructionPlan.Step(rod.getX(),rod.getY(),rod.getZ(),

@@ -24,6 +24,7 @@ public final class BuilderDynamicRouteRepairGameTest {
         level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.FORCED,
                 new net.minecraft.world.level.ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // supported intermediate landings are legacy propeller behavior
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         level.addFreshEntity(worker);
         boolean[] blocked={false},repaired={false},joined={false};

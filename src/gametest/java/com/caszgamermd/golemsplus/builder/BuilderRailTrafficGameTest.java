@@ -106,6 +106,7 @@ public final class BuilderRailTrafficGameTest {
         var worker=new BuilderGolem(
                 com.caszgamermd.golemsplus.world.WorksiteContent.BUILDER_GOLEM,
                 level);
+        worker.setPropellerEnabled(false); // physical walking sidestep, not powered flight
         worker.setPos(target.getX()+.5,target.getY(),target.getZ()+.5);
         level.addFreshEntity(worker);
         if(!table.registerBuilderWorker(worker.getUUID())){
@@ -191,6 +192,7 @@ public final class BuilderRailTrafficGameTest {
         BlockPos target=h.absolutePos(new BlockPos(4,2,4));
         var teammate=new BuilderGolem(
                 com.caszgamermd.golemsplus.world.WorksiteContent.BUILDER_GOLEM,level);
+        teammate.setPropellerEnabled(false);
         teammate.setPos(target.getX()-.5,target.getY()+1,target.getZ()+.5);
         level.addFreshEntity(teammate);
         if(!table.claimIfUnowned(owner.getUUID())
@@ -200,6 +202,7 @@ public final class BuilderRailTrafficGameTest {
         }
         var placing=new BuilderGolem(
                 com.caszgamermd.golemsplus.world.WorksiteContent.BUILDER_GOLEM,level);
+        placing.setPropellerEnabled(false);
         h.onEachTick(()->{
             if(h.getTick()!=10)return;
             if(!teammate.onGround()||BuilderPlacementSpace.horizontalClear(target,teammate)){

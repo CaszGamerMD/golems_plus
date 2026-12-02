@@ -49,7 +49,7 @@ public final class BuilderWaterFinishGameTest {
     }
 
     @GameTest(maxTicks=60,skyAccess=true)
-    public void bubbleColumnRepairsWrongBaseAndWaitsForNaturalFlow(GameTestHelper h){
+    public void bubbleColumnPreservesSeparatePaidBaseAndNaturalFlow(GameTestHelper h){
         var level=h.getLevel();
         BlockPos column=h.absolutePos(new BlockPos(4,3,4));
         BlockPos base=column.below();
@@ -57,13 +57,16 @@ public final class BuilderWaterFinishGameTest {
                 "minecraft:bubble_column[drag=false]",BuilderWaterPass.WATER_BUCKET);
         var planned=java.util.Map.of(base,Blocks.SOUL_SAND.defaultBlockState());
         level.setBlock(base,Blocks.MAGMA_BLOCK.defaultBlockState(),3);
-        var repair=BuilderWaterPass.bubbleAction(level,column,step,planned);
-        if(repair==null||repair.y()!=base.getY()||!"minecraft:soul_sand".equals(repair.requiredItem())){
-            h.fail("Upward column did not request a paid soul sand repair");return;
+        // Current contract: the source-water claim must not repair or
+        // invent the generator. Its separately paid schematic claim owns it.
+        if(BuilderWaterPass.bubbleAction(level,column,step,planned)!=step
+                ||!level.getBlockState(base).is(Blocks.MAGMA_BLOCK)){
+            h.fail("Source claim attempted to change separately paid generator");return;
         }
         if(BuilderWaterPass.bubbleAction(level,column,step,java.util.Map.of(
-                base,Blocks.STONE.defaultBlockState()))!=null){
-            h.fail("Bubble column attempted to replace a conflicting schematic block");return;
+                base,Blocks.STONE.defaultBlockState()))!=step
+                ||!level.getBlockState(base).is(Blocks.MAGMA_BLOCK)){
+            h.fail("Source claim attempted to replace conflicting base");return;
         }
         level.setBlock(base,Blocks.SOUL_SAND.defaultBlockState(),3);
         if(BuilderWaterPass.bubbleAction(level,column,step,planned)!=step){

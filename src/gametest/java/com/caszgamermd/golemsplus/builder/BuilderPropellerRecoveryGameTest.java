@@ -51,6 +51,7 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos start=h.absolutePos(new BlockPos(10,7,10));
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         level.addFreshEntity(worker);
         Vec3[] anchor={null};
@@ -165,7 +166,9 @@ public final class BuilderPropellerRecoveryGameTest {
         var owner=h.makeMockServerPlayerInLevel();var id=owner.getUUID();
         if(!table.claimIfUnowned(id)||!table.setCrewTarget(id,2)){h.fail("Crew setup failed");return;}
         var receiver=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        receiver.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         var donor=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        donor.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         receiver.setPos(near.getX()+.5,near.getY(),near.getZ()+.5);
         donor.setPos(far.getX()+.5,far.getY(),far.getZ()+.5);
         // Register real entities without starting their idle return AI.
@@ -211,6 +214,7 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos target=h.absolutePos(new BlockPos(13,7,13));
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);level.addFreshEntity(worker);
         boolean[] walked={false},flew={false};
         Vec3[] anchor={null};
@@ -251,6 +255,7 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos landing=h.absolutePos(new BlockPos(12,7,10));
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         // Ordinary walking centers only to about 2.5cm; reproduce the
         // actual failed roof handoff, not an artificially perfect pose.
         worker.setPos(start.getX()+.475,start.getY(),start.getZ()+.5);
@@ -295,6 +300,7 @@ public final class BuilderPropellerRecoveryGameTest {
         Vec3 landing=new Vec3(slab.getX()+.5,slab.getY()+.5,slab.getZ()+.5);
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         level.addFreshEntity(worker);
         boolean[] descending={false};
@@ -354,7 +360,9 @@ public final class BuilderPropellerRecoveryGameTest {
                     ||!table.setPlacedBuilderPlan(id,file,"Network material",station,0,0,plan.steps().size(),plan.unsupported().size())
                     ||!table.setBuilderMaterialStorage(id,depot)){h.fail("Network job refused");return;}
             var requester=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+            requester.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
             var donor=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+            donor.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
             BlockPos a=depot.south(),c=depot.east();
             requester.setPos(a.getX()+.5,a.getY(),a.getZ()+.5);
             donor.setPos(c.getX()+.5,c.getY(),c.getZ()+.5);
@@ -439,6 +447,7 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos goal=h.absolutePos(new BlockPos(16,7,10));
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         worker.setItem(BuilderGolem.GRAPPLE_BELT_SLOT,new net.minecraft.world.item.ItemStack(WorksiteContent.GRAPPLE_HOOK));
         level.addFreshEntity(worker);
@@ -481,6 +490,7 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos onward=h.absolutePos(new BlockPos(11,3,10));
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(landing.getX()>>4,landing.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         worker.setPos(landing.getX()+.72,landing.getY(),landing.getZ()+.5);
         level.addFreshEntity(worker);
         boolean[] released={false};
@@ -525,6 +535,7 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos alternate=h.absolutePos(new BlockPos(12,2,11));
         level.getChunkSource().addTicketWithRadius(TicketType.FORCED,new ChunkPos(start.getX()>>4,start.getZ()>>4),3);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setCreativeFlightEnabled(false); // test legacy walk/propeller physics
         worker.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
         level.addFreshEntity(worker);
         var forbidden=new java.util.HashSet<BlockPos>();
