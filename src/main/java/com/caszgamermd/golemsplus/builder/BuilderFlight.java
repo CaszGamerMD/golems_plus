@@ -31,13 +31,19 @@ public final class BuilderFlight {
     private static final Map<BuilderGolem,Map<FailedSegment,Long>> failedCreativeRoutes=new WeakHashMap<>();
     // Whole-search negative memo: stationary hats at the same depot
     // share failures, not authorization to enter or place a block.
-    private record AccessKey(BlockPos target,Vec3 feet,float width,float height,
-            boolean bodyBlocking,boolean confined){}
+    private enum AccessKind { ORDINARY, FRACTIONAL, CONFINED }
+    private record AccessKey(BlockPos target,BlockPos footing,Vec3 feet,float width,float height,
+            boolean bodyBlocking,AccessKind kind){}
     private static final Map<ServerLevel,BuilderAccessRetry<AccessKey>> failedAccess=new WeakHashMap<>();
-    private static AccessKey accessKey(BuilderGolem worker,BlockPos target,boolean bodyBlocking,boolean confined){
-        return new AccessKey(target.immutable(),worker.position(),worker.getBbWidth(),
-                worker.getBbHeight(),bodyBlocking,confined);
+    private static AccessKey accessKey(BuilderGolem worker,BlockPos target,BlockPos footing,
+            boolean bodyBlocking,AccessKind kind){
+        return new AccessKey(target.immutable(),footing==null?null:footing.immutable(),
+                worker.position(),worker.getBbWidth(),worker.getBbHeight(),bodyBlocking,kind);
     }
+    // Immutable search offsets: do not allocate arrays in the inner pose loops.
+    private static final double[][] WORK_LATERAL={{0,0},{.2,0},{-.2,0},{0,.2},{0,-.2}};
+    private static final double[] FRACTIONAL_HEIGHTS={0,.5,.25,.75};
+    private static final double[] CONFINED_HEIGHTS={0,.25,.5,.75};
     private static BuilderAccessRetry<AccessKey> accessRetry(ServerLevel level){
         return failedAccess.computeIfAbsent(level,k->new BuilderAccessRetry<>(512,100));
     }
@@ -766,7 +772,7 @@ public final class BuilderFlight {
         if(creative(worker)){
             if(safeWorkPose(level,worker,target,worker.position(),bodyBlocking))return true;
             long now=level.getGameTime();
-            var key=accessKey(worker,target,bodyBlocking,false);
+            var key=accessKey(worker,target,null,bodyBlocking,AccessKind.ORDINARY);
             var memo=accessRetry(level);
             if(memo.waiting(key,now))return false;
             boolean found=workPose(level,worker,target,bodyBlocking)!=null
@@ -1174,15 +1180,25 @@ public final class BuilderFlight {
         }
         return select(level, worker, candidates);
     }
-    /** Fallback for half-slab floors and confined machine corridors.
-     * Only used after integer work poses fail; same reach, clearance and
-     * swept path checks apply. Bound expensive probes to two per attempt. */
+    /** Share failed fractional searches between planning and execution.
+     * A fractional miss alone must not suppress an ordinary integer search. */
     private static Vec3 fractionalWork(ServerLevel level,BuilderGolem worker,BlockPos target,boolean bodyBlocking){
         if(!creative(worker))return null;
+        long now=level.getGameTime();
+        var key=accessKey(worker,target,null,bodyBlocking,AccessKind.FRACTIONAL);
+        var memo=accessRetry(level);
+        if(memo.waiting(key,now))return null;
+        Vec3 at=searchFractionalWork(level,worker,target,bodyBlocking);
+        if(at==null)memo.failed(key,now);
+        return at;
+    }
+    /** Fallback for half-slab floors and confined machine corridors.
+     * Same reach, clearance and swept path checks as ordinary flight. */
+    private static Vec3 searchFractionalWork(ServerLevel level,BuilderGolem worker,BlockPos target,boolean bodyBlocking){
         var candidates=new ArrayList<Vec3>();
         for(int dy=-2;dy<=3;dy++)for(int dx=-3;dx<=3;dx++)for(int dz=-3;dz<=3;dz++){
             BlockPos cell=target.offset(dx,dy,dz);
-            for(double y:new double[]{0,.5,.25,.75})for(double[] lateral:new double[][]{{0,0},{.2,0},{-.2,0},{0,.2},{0,-.2}}){
+            for(double y:FRACTIONAL_HEIGHTS)for(double[] lateral:WORK_LATERAL){
                 Vec3 at=feet(cell).add(lateral[0],y,lateral[1]);
                 if(safeWorkPose(level,worker,target,at,bodyBlocking))candidates.add(at);
             }
@@ -1250,21 +1266,27 @@ public final class BuilderFlight {
         return commitRoute(level,worker,BlockPos.containing(at),at,route);
     }
     static boolean canAccessRailWork(ServerLevel level,BuilderGolem worker,BlockPos target,boolean bodyBlocking){
-        if(!creative(worker))return false;
-        long now=level.getGameTime();
-        var key=accessKey(worker,target,bodyBlocking,true);
-        var memo=accessRetry(level);
-        if(memo.waiting(key,now))return false;
-        boolean found=!findRailWorkRoute(level,worker,target,null,bodyBlocking).isEmpty();
-        if(!found)memo.failed(key,now);
-        return found;
+        return creative(worker)&&!findRailWorkRoute(level,worker,target,null,bodyBlocking).isEmpty();
     }
+    /** Use the same negative result for preflight and execution. Rail kits
+     * have an extra footing requirement and therefore a distinct key.
+     * Never cache a successful route or a failed commit as a search miss. */
     private static List<Vec3> findRailWorkRoute(ServerLevel level,BuilderGolem worker,
+            BlockPos target,BlockPos footing,boolean bodyBlocking){
+        long now=level.getGameTime();
+        var key=accessKey(worker,target,footing,bodyBlocking,AccessKind.CONFINED);
+        var memo=accessRetry(level);
+        if(memo.waiting(key,now))return List.of();
+        var route=searchRailWorkRoute(level,worker,target,footing,bodyBlocking);
+        if(route.isEmpty())memo.failed(key,now);
+        return route;
+    }
+    private static List<Vec3> searchRailWorkRoute(ServerLevel level,BuilderGolem worker,
             BlockPos target,BlockPos footing,boolean bodyBlocking){
         var candidates=new ArrayList<Vec3>();
         for(int dy=-3;dy<=4;dy++)for(int dx=-4;dx<=4;dx++)for(int dz=-4;dz<=4;dz++){
             BlockPos cell=target.offset(dx,dy,dz);
-            for(double fy:new double[]{0,.25,.5,.75})for(double[] lateral:new double[][]{{0,0},{.2,0},{-.2,0},{0,.2},{0,-.2}}){
+            for(double fy:CONFINED_HEIGHTS)for(double[] lateral:WORK_LATERAL){
                 Vec3 at=feet(cell).add(lateral[0],fy,lateral[1]);
                 if(safeWorkPose(level,worker,target,at,bodyBlocking)
                         &&(footing==null||safeWorkPose(level,worker,footing,at,true))
