@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/hand-startup-client.yml'
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderPlannerClientGameTest.java'
 permissions:
   contents: read
 jobs:
@@ -45,7 +46,7 @@ jobs:
         shell: bash
         run: |
           if test -f "$RUNNER_TEMP/hand-startup.log"; then
-            grep -E '\[HAND STARTUP (FIXTURE|IMPORT|CLICK|ACCEPTED|FIRST BLOCK|PROGRESS|FLOOR PASS|RESULT)\]' "$RUNNER_TEMP/hand-startup.log" | tail -n 30 >> "$GITHUB_STEP_SUMMARY" || true
+            grep -E '\[HAND STARTUP (FIXTURE|IMPORT|CLICK|ACCEPTED|FIRST PHYSICAL|FIRST BLOCK|TPS|PROGRESS|FLOOR PASS|RESULT)\]' "$RUNNER_TEMP/hand-startup.log" | tail -n 30 >> "$GITHUB_STEP_SUMMARY" || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()
