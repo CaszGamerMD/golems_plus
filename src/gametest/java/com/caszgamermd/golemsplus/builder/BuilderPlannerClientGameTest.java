@@ -73,6 +73,87 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
         });
         context.waitTicks(15);
     }
+    private static final String LITE_NAME="Client planner fixture";
+    private static boolean litematica(){
+        return "true".equals(System.getenv("GOLEMS_LITEMATICA_CLIENT"));
+    }
+    /** Build a tiny real file through Litematica's own save API, reload it
+     * through SchematicHolder, and register an actual hologram. The planner
+     * must discover and capture that hologram via its ordinary UI.
+     * Reflection keeps the baseline tests independent of optional mods. */
+    private static void prepareLitematica(ClientGameTestContext context){
+        context.runOnClient(mc->{
+            try{
+                require(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("litematica")
+                        &&net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("malilib"),
+                        "Pinned Litematica/MaLiLib dependencies missing");
+                var selectionClass=Class.forName("fi.dy.masa.litematica.selection.AreaSelection");
+                var boxClass=Class.forName("fi.dy.masa.litematica.selection.Box");
+                var schematicClass=Class.forName("fi.dy.masa.litematica.schematic.LitematicaSchematic");
+                var infoClass=Class.forName(schematicClass.getName()+"$SchematicSaveInfo");
+                var consumer=Class.forName("fi.dy.masa.malilib.interfaces.IStringConsumer");
+                var selection=selectionClass.getConstructor().newInstance();
+                selectionClass.getMethod("setName",String.class).invoke(selection,LITE_NAME);
+                var box=boxClass.getConstructor(BlockPos.class,BlockPos.class,String.class)
+                        .newInstance(new BlockPos(9,199,1),new BlockPos(11,200,2),"Fixture");
+                selectionClass.getMethod("addSubRegionBox",boxClass,boolean.class).invoke(selection,box,true);
+                selectionClass.getMethod("setExplicitOrigin",BlockPos.class)
+                        .invoke(selection,new BlockPos(9,200,1));
+                var saveInfo=infoClass.getConstructor(boolean.class,boolean.class,boolean.class,boolean.class)
+                        .newInstance(false,false,true,false);
+                Object log=java.lang.reflect.Proxy.newProxyInstance(consumer.getClassLoader(),
+                        new Class<?>[]{consumer},(proxy,method,args)->{
+                            System.out.println("[LITEMATICA SAVE] "+java.util.Arrays.toString(args));return null;});
+                var schematic=schematicClass.getMethod("createFromWorld",
+                        net.minecraft.world.level.Level.class,selectionClass,infoClass,String.class,consumer)
+                        .invoke(null,mc.level,selection,saveInfo,"Fabric client test",log);
+                require(schematic!=null,"Litematica could not capture fixture world");
+                var data=Class.forName("fi.dy.masa.litematica.data.DataManager");
+                var folder=(java.nio.file.Path)data.getMethod("getSchematicsBaseDirectory").invoke(null);
+                java.nio.file.Files.createDirectories(folder);
+                String filename="golems-client-fixture";
+                require(Boolean.TRUE.equals(schematicClass.getMethod("writeToFile",
+                        java.nio.file.Path.class,String.class,boolean.class)
+                        .invoke(schematic,folder,filename,true)),"Litematica save failed");
+                var file=folder.resolve(filename+".litematic");
+                require(java.nio.file.Files.isRegularFile(file),"Fixture file missing");
+                var holderClass=Class.forName("fi.dy.masa.litematica.data.SchematicHolder");
+                var holder=holderClass.getMethod("getInstance").invoke(null);
+                var loaded=holderClass.getMethod("getOrLoad",java.nio.file.Path.class).invoke(holder,file);
+                require(loaded!=null,"Litematica file reload failed");
+                var placementClass=Class.forName("fi.dy.masa.litematica.schematic.placement.SchematicPlacement");
+                var placement=placementClass.getMethod("createFor",schematicClass,BlockPos.class,
+                        String.class,boolean.class,boolean.class)
+                        .invoke(null,loaded,ORIGIN,LITE_NAME,true,true);
+                var manager=data.getMethod("getSchematicPlacementManager").invoke(null);
+                manager.getClass().getMethod("addSchematicPlacement",placementClass,boolean.class)
+                        .invoke(manager,placement,false);
+                manager.getClass().getMethod("setSelectedSchematicPlacement",placementClass)
+                        .invoke(manager,placement);
+                System.out.println("[LITEMATICA PLACEMENT CREATED] "+file);
+            }catch(Exception e){throw new IllegalStateException("Real Litematica fixture failed",e);}
+        });
+        context.waitFor(mc->{
+            try{
+                var ghost=Class.forName("fi.dy.masa.litematica.world.SchematicWorldHandler")
+                        .getMethod("getSchematicWorld").invoke(null);
+                if(!(ghost instanceof net.minecraft.world.level.BlockGetter g))return false;
+                if(!g.getBlockState(new BlockPos(5,199,5)).is(Blocks.GOLD_BLOCK))return false;
+                for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
+                    if(!g.getBlockState(new BlockPos(x,200,z)).is(Blocks.SMOOTH_STONE))return false;
+                return true;
+            }catch(Exception ex){throw new IllegalStateException(ex);}
+        });
+        context.takeScreenshot("00-real-litematica-hologram");
+    }
+    private static void importPlacement(ClientGameTestContext context,byte[] data){
+        if(!litematica()){upload(context,data);return;}
+        click(context,"+ NEW JOB");
+        context.takeScreenshot("placement-picker");
+        click(context,LITE_NAME+" @ "+ORIGIN.toShortString());
+        context.waitTicks(20);
+        System.out.println("[LITEMATICA IMPORT CLICK] real placement list and capture");
+    }
     @Override public void runTest(ClientGameTestContext context){
         try(var game=context.worldBuilder().create()){
             var server=game.getServer();
@@ -92,6 +173,14 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             // sending the world interaction. Avoid version-specific context helpers.
             context.waitFor(mc->mc.level!=null
                     &&mc.level.getBlockState(TABLE).is(WorksiteContent.BUILDER_TABLE));
+            if(litematica()){
+                server.runCommand("fill 9 199 1 11 199 2 minecraft:air");
+                server.runCommand("setblock 9 199 1 minecraft:gold_block");
+                server.runCommand("fill 9 200 1 11 200 2 minecraft:smooth_stone");
+                context.waitFor(mc->mc.level.getBlockState(new BlockPos(9,199,1)).is(Blocks.GOLD_BLOCK)
+                        &&mc.level.getBlockState(new BlockPos(11,200,2)).is(Blocks.SMOOTH_STONE));
+                prepareLitematica(context);
+            }
             open(context);
             context.takeScreenshot("01-empty-planner");
             var blocks=new ArrayList<LitematicFileReader.Block>();
@@ -99,7 +188,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             for(int x=5;x<=7;x++)for(int z=5;z<=6;z++)
                 blocks.add(new LitematicFileReader.Block(x,200,z,"minecraft:smooth_stone"));
             byte[] bytes=BuilderPlacementSnapshot.encode("Client planner fixture",blocks,List.of());
-            upload(context,bytes);
+            importPlacement(context,bytes);
             require(server.computeOnServer(s->table(s).builderJobs().size()==1),"Import failed");
             click(context,"Y+ UP");
             require(server.computeOnServer(s->table(s).builderHeightMode()==1),"Y+ click did not change server state");
@@ -114,7 +203,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             click(context,"Y+ UP");
             click(context,"IGNORE CROPS/PLANTS: OFF");
             require(server.computeOnServer(s->table(s).builderIgnorePlants()),"Crop checkbox not applied");
-            upload(context,bytes);
+            importPlacement(context,bytes);
             require(server.computeOnServer(s->table(s).builderJobs().size()==1
                     &&table(s).builderHeightMode()==1),"Duplicate upload altered job or scope");
             click(context,"PREVIEW");
@@ -170,6 +259,7 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             }),"Physical build incorrect or excluded basement altered");
             open(context);
             context.takeScreenshot("06-complete");
+            if(litematica())System.out.println("[LITEMATICA CLIENT PASS] actual file, placement picker, capture, deduplication and scoped physical build");
             System.out.println("[PLANNER CLIENT PASS] rendered UI, mouse clicks, real network and physical build");
         }catch(Exception e){throw new RuntimeException("Planner client scenario failed",e);}
     }

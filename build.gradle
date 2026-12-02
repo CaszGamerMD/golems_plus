@@ -36,6 +36,11 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     // Optional JEI GUI exclusion: never load JEI as a required runtime mod.
     clientCompileOnly "mezz.jei:jei-26.2-fabric-api:30.47.0.240"
+    // Optional integration dependencies are isolated to the test client.
+    if (System.getenv('GOLEMS_LITEMATICA_CLIENT') == 'true') {
+        gametestRuntimeOnly files('build/litematica-test-mods/litematica-fabric-26.2-0.28.8.jar',
+                                  'build/litematica-test-mods/malilib-fabric-26.2-0.29.6.jar')
+    }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
 }
