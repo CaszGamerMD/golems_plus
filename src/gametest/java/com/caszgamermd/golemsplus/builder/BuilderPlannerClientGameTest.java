@@ -88,7 +88,10 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
             context.runOnClient(mc->mc.options.guiScale().set(2));
             context.getInput().resizeWindow(1600,1000);
             context.waitTicks(30);
-            game.getClientLevel().waitForChunksRender();
+            // Wait for the actual planner block to reach the client before
+            // sending the world interaction. Avoid version-specific context helpers.
+            context.waitFor(mc->mc.level!=null
+                    &&mc.level.getBlockState(TABLE).is(WorksiteContent.BUILDER_TABLE));
             open(context);
             context.takeScreenshot("01-empty-planner");
             var blocks=new ArrayList<LitematicFileReader.Block>();
