@@ -51,7 +51,11 @@ jobs:
           name: golems-plus-live-test
           path: dist/
           if-no-files-found: error
-      - name: Publish direct-download snapshot release
+      # A verified uploaded JAR is the required deliverable. Publishing a
+      # public release also requires repository-level token permission.
+      - name: Publish direct-download snapshot release (optional)
+        id: publish_release
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,3 +66,8 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
             --title "Golems Plus — live-test snapshot" \
             --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes shared flight failure caching, confined end rod recovery and deferred repairs. Full HAND reached 99.67%; broader integration is not passing. Live-testing snapshot, not a stable release."
+      - name: Report package availability
+        if: ${{ steps.publish_release.outcome == 'failure' }}
+        run: |
+          echo "::warning::Release publishing failed; the verified JAR is available in the golems-plus-live-test Actions artifact."
+          printf '%s\n' '### JAR packaged successfully' 'Download **golems-plus-live-test** from this run. Public release publishing failed; check repository release permissions.' >> "$GITHUB_STEP_SUMMARY"
