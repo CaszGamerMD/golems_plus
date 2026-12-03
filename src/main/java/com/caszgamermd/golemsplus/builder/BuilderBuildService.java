@@ -1598,9 +1598,9 @@ public final class BuilderBuildService {
             // Explicit-air, legacy and downward jobs retain full-site clearance.
             if(plan.incrementalClearance()&&!reconcileWorkBeforeRecovery(table,plan))return;
             if(table.activeOrder()==null||table.phase()==WorkerPhase.COMPLETE)return;
-            var clearance=clearanceFrontier(table,plan);
-            if(plan.incrementalClearance())precheckClearance(level,table,plan,clearance);
-            if(table.builderClearCursor()<clearance.limit){
+            var clearFrontier=clearanceFrontier(table,plan);
+            if(plan.incrementalClearance())precheckClearance(level,table,plan,clearFrontier);
+            if(table.builderClearCursor()<clearFrontier.limit){
                 // Every actual crew member can claim a DIFFERENT obstruction
                 // or already-correct schematic cell. Courier stays available
                 // to collect ready shulkers; when this is the only Builder,
@@ -1608,7 +1608,7 @@ public final class BuilderBuildService {
                 boolean courier=worker.getUUID().equals(table.supplyRunner());
                 if(!courier||table.builderWorkerIds().size()==1)
                     BuilderSiteClearance.tick(level,worker,table,owner,
-                            plan.clearing().subList(0,clearance.limit),plan.steps());
+                            plan.clearing().subList(0,clearFrontier.limit),plan.steps());
                 return;
             }
             // Ignore-plant entries are virtual no-op completions, not
