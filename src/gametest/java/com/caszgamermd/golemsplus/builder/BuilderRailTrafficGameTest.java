@@ -370,7 +370,7 @@ public final class BuilderRailTrafficGameTest {
         var folder=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()
                 .resolve("golems_plus").resolve("schematics");
         java.nio.file.Files.createDirectories(folder);
-        String filename="placed-gametest-physical-ramp.gpb";
+        String filename="placed-gametest-physical-ramp-"+java.util.UUID.randomUUID()+".gpb";
         java.nio.file.Files.write(folder.resolve(filename),bytes);
         var table=(com.caszgamermd.golemsplus.world.WorkerStationBlockEntity)
                 level.getBlockEntity(home);
@@ -403,7 +403,8 @@ public final class BuilderRailTrafficGameTest {
         }
         h.onEachTick(()->{
             if(h.getTick()==440){
-                h.fail("Ramp job did not complete: "+table.problem());
+                h.fail("Ramp job did not complete: "+table.problem()+" | "
+                        +BuilderBuildService.debugStatus(level,worker));
                 return;
             }
             if(table.phase()!=com.caszgamermd.golemsplus.worker.WorkerPhase.COMPLETE)return;

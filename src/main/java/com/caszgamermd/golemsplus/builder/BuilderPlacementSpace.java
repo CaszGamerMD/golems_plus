@@ -313,6 +313,20 @@ public final class BuilderPlacementSpace {
         if(powered&&blocking&&now>=hold.until()){
             hold=new Yield(hold.target(),hold.destination(),now+100,hold.placingWorker(),false);
             yielding.put(worker,hold);
+            // If local escape keeps failing, try a real depot route.
+            // Keep the occupied-cell reservation and all physical cargo.
+            if(!BuilderFlight.moving(worker)
+                    &&level.getBlockEntity(worker.home()) instanceof WorkerStationBlockEntity table){
+                BlockPos depot=table.builderUnloadingStorage();
+                if(depot==null)depot=table.getBlockPos();
+                if(depot.distSqr(hold.target())>16
+                        &&!BuilderReturnService.withinStorageReach(worker,depot)
+                        &&BuilderFlight.towardStorage(level,worker,depot)){
+                    System.out.println("[BUILDER YIELD DEPOT RECOVERY] worker="+worker.getUUID()
+                            +" blocked="+hold.target()+" depot="+depot);
+                    return true;
+                }
+            }
         }
         // The last fraction of a block is a continuous physics-controlled
         // precision move; an exact tile-center path would stop too close.

@@ -1449,7 +1449,8 @@ public final class BuilderBuildService {
             if(BuilderScaffolding.descendForTravel(level,worker,table)
                     ||BuilderGrappleAccess.rappelForTravel(level,worker,table))
                 return;
-            worker.setNoGravity(false);
+            // Flying hats intentionally retain powered hover while parked.
+            if(!BuilderFlight.creative(worker))worker.setNoGravity(false);
             BuilderScaffolding.retrieve(level,worker,table,false);
             // A completed/canceled plan may still own boxed warehouse stock.
             // Recover real cargo first rather than losing it on job end.

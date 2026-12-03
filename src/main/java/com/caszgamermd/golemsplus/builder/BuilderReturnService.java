@@ -216,7 +216,10 @@ public final class BuilderReturnService {
             closest=bin;
         if(closest==null){
             long now=level.getGameTime();
-            if(now<searchAfter.getOrDefault(table,0L))return false;
+            if(now<searchAfter.getOrDefault(table,0L)){
+                BuilderBuildService.parkAtOnSite(level,worker,table);
+                return true;
+            }
             searchAfter.put(table,now+120);
             bins.remove(table);
             double distance=Double.MAX_VALUE;
@@ -234,7 +237,9 @@ public final class BuilderReturnService {
         if(closest==null){
             table.setProblem("Recycling crew: place a blue Unemployed Center "
                     +"within 24 blocks of the Builder Planner");
-            return false; // No bin: never delete the real golem.
+            // No recycling destination: park the real empty worker at OnSite.
+            BuilderBuildService.parkAtOnSite(level,worker,table);
+            return true; // No bin: never delete the real golem.
         }
         BlockPos pos=closest.getBlockPos();
         if(approach(level,worker,pos,.82))return true;

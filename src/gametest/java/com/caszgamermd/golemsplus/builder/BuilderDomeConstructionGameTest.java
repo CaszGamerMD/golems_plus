@@ -299,7 +299,8 @@ public final class BuilderDomeConstructionGameTest {
                     i<Math.min(steps.size(),table.builderCursor()+48)
                             &&needs.size()<25;i++)
                 addItem(needs,steps.get(i));
-            BuilderInfiniteOnsiteSupply.restock(level,supplyPos,needs);
+            if(table.phase()!=WorkerPhase.COMPLETE)
+                BuilderInfiniteOnsiteSupply.restock(level,supplyPos,needs);
             // Verify each actual first assignment staged the new paid tool
             // kit while keeping independent pockets for building materials.
             // Later batches attempt the same 64-scaffold top-up at OnSite.
@@ -392,26 +393,37 @@ public final class BuilderDomeConstructionGameTest {
                     helper.fail("Dome COMPLETED incorrectly: "+wrong+
                             " block-state mismatches; "+sample);return;
                 }
-                boolean atGround=crew.stream().allMatch(
-                        worker->worker.onGround()&&!worker.isNoGravity());
+                // Audit grouped companions as well as primary cells.
+                if(physicalCount!=requiredBlocks){
+                    helper.fail("Dome completed with "+physicalCount+"/"+requiredBlocks
+                            +" physically correct cells");return;
+                }
+                // Modern hats hover. Require real travel to OnSite, a
+                // safe stationary pose, and returned physical inventory.
+                boolean atDepot=crew.stream().allMatch(worker->
+                        worker.isAlive()&&worker.isEmpty()&&!worker.hasSupplyBox()
+                        &&BuilderBuildService.atOnSite(level,worker,supplyPos)
+                        &&(BuilderFlight.creative(worker)
+                            ?worker.isNoGravity()&&BuilderFlight.clear(level,worker,worker.position())
+                            :worker.onGround()&&!worker.isNoGravity()));
                 boolean scaffoldsGone=crew.stream().allMatch(
                         worker->table.scaffoldPositions(worker.getUUID()).isEmpty());
-                if(atGround&&scaffoldsGone){
+                if(atDepot&&scaffoldsGone){
                     System.out.println("[DOME E2E] PASS "+requiredBlocks
                             +"/"+requiredBlocks+" required blocks verified; "
                             +ignoredPlants+" ignored vegetation entries; "
-                            +"4 workers grounded, scaffolding recovered");
+                            +"4 workers safely parked at OnSite, unloaded, scaffolding recovered");
                     helper.succeed();
                 }else if(tick-lastProgress[0]>2400){
                     // All schematic cells are correct, but finish-up still
-                    // requires a real return to safe ground and physically
+                    // requires a real return to OnSite and physically
                     // recovered scaffold inventory. Do not wait until the
                     // 90k-tick test timeout without showing which worker
                     // remains elevated, suspended or scaffold-bound.
                     StringBuilder stuck=new StringBuilder(
                             "Dome built every required block, but crew "
                             +"could not physically finish cleanup after "
-                            +tick+" ticks | grounded="+atGround
+                            +tick+" ticks | atDepotAndUnloaded="+atDepot
                             +" scaffoldsGone="+scaffoldsGone);
                     for(BuilderGolem member:crew)
                         stuck.append(" | ")
