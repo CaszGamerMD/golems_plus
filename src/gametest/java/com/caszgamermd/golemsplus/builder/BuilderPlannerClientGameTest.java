@@ -422,6 +422,31 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
      * real UI start at 20 TPS. Never truncate the job to its first layer:
      * doing so would remove the very planning overhead being measured. */
     private static void runHandStartup(ClientGameTestContext context){
+        // A real player normally continues using the client. The unattended
+        // UI harness must not enter Minecraft's ten-minute 10 FPS AFK mode,
+        // which also throttled this integrated server to 10 ticks/second.
+        // Only this test client is changed; do not alter player preferences
+        // or the real 20 TPS server target.
+        context.runOnClient(mc->{
+            var option=mc.options.inactivityFpsLimit();
+            var minimized=Enum.valueOf(option.get().getDeclaringClass(),"MINIMIZED");
+            option.set(minimized);
+            require(option.get()==minimized,"Could not disable AFK FPS limit in test client");
+            System.out.println("[HAND STARTUP CLIENT] inactivityFpsLimit="+option.get().name());
+        });
+        // Preserve the old valid-palette classification exactly.
+        for(String encoded:List.of("minecraft:stone","minecraft:oak_slab[waterlogged=true]",
+                "minecraft:oak_slab[type=top,waterlogged=true,foo=bar]",
+                "minecraft:oak_slab[waterlogged=false]","minecraft:oak_slab[not_waterlogged=true]",
+                "minecraft:oak_slab[waterlogged=trueish]","golems_plus:waterlog|minecraft:oak_slab[waterlogged=true]",
+                "minecraft:brain_coral_fan[waterlogged=true]","minecraft:dead_brain_coral_fan[waterlogged=true]")){
+            boolean expected=encoded.matches(".*(?:\\[|,)waterlogged=true(?:,|\\]).*");
+            require(BuilderWaterPass.isWaterlogged(encoded)==expected,"Waterlogged classifier mismatch: "+encoded);
+        }
+        require(BuilderWaterPass.livingWetCoral("minecraft:brain_coral_fan[waterlogged=true]")
+                &&!BuilderWaterPass.livingWetCoral("minecraft:dead_brain_coral_fan[waterlogged=true]")
+                &&!BuilderWaterPass.livingWetCoral("golems_plus:waterlog|minecraft:brain_coral_fan[waterlogged=true]"),
+                "Coral classification changed");
         final int floor=80;
         final BlockPos station=new BlockPos(0,floor,2),crate=new BlockPos(2,floor,1);
         final BlockPos anchor=new BlockPos(7,floor+65,87);

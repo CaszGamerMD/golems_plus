@@ -15,15 +15,25 @@ public final class BuilderWaterPass {
     private BuilderWaterPass(){}
 
     public static boolean isWaterlogged(String encoded){
-        return encoded!=null&&encoded.matches(
-                ".*(?:\\[|,)waterlogged=true(?:,|\\]).*");
+        if(encoded==null)return false;
+        // Canonical palette strings contain a comma-delimited property list.
+        // Avoid compiling a regex on every candidate/neighbor readiness check.
+        final String token="waterlogged=true";
+        for(int i=encoded.indexOf(token);i>=0;i=encoded.indexOf(token,i+token.length())){
+            int end=i+token.length();
+            if(i>0&&end<encoded.length()
+                    &&(encoded.charAt(i-1)=='['||encoded.charAt(i-1)==',')
+                    &&(encoded.charAt(end)==']'||encoded.charAt(end)==','))return true;
+        }
+        return false;
     }
     /** Living coral plants and fans must never be installed dry. Their
      * original paid claim retains its index and the later bucket claim
      * remains as a verification pass, not a second physical placement. */
     public static boolean livingWetCoral(String encoded){
         if(encoded==null||!isWaterlogged(encoded)||isWaterlogPass(encoded))return false;
-        String id=encoded.split("\\[",2)[0];
+        int properties=encoded.indexOf('[');
+        String id=properties<0?encoded:encoded.substring(0,properties);
         return id.startsWith("minecraft:")&&!id.startsWith("minecraft:dead_")
                 &&(id.endsWith("_coral")||id.endsWith("_coral_fan")||id.endsWith("_coral_wall_fan"));
     }
