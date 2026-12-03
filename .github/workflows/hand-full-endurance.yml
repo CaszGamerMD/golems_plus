@@ -1,7 +1,8 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Explicitly request an endurance run by editing this workflow; ordinary code pushes do not start it.
+  # Rebaseline full HAND after the 82/82 physical regression pass (b68afbb).
+  # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
     paths:
