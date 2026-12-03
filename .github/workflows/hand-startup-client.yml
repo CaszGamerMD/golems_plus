@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/hand-startup-client.yml'
       - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderPlannerClientGameTest.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBuildService.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSiteClearance.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
 permissions:
   contents: read
 jobs:
@@ -37,7 +40,7 @@ jobs:
         run: |
           set -o pipefail
           printf '\n' >> build.gradle
-          echo 'tasks.named("runClientGameTest", JavaExec) { maxHeapSize = "5g" }' >> build.gradle
+          echo 'tasks.named("runClientGameTest", JavaExec) { maxHeapSize = "5g"; jvmArgs "-XX:StartFlightRecording=filename=${System.getenv("RUNNER_TEMP")}/hand-startup.jfr,settings=profile,dumponexit=true,maxsize=256m" }' >> build.gradle
           timeout --signal=TERM --kill-after=20s 37m xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon runClientGameTest 2>&1 | tee "$RUNNER_TEMP/hand-startup.log"
           grep -Fq '[HAND STARTUP FIRST BLOCK]' "$RUNNER_TEMP/hand-startup.log"
           grep -Fq '[PLANNER HAND STARTUP PASS]' "$RUNNER_TEMP/hand-startup.log"
@@ -54,6 +57,7 @@ jobs:
           name: hand-startup-evidence
           path: |
             ${{ runner.temp }}/hand-startup.log
+            ${{ runner.temp }}/hand-startup.jfr
             build/run/clientGameTest/screenshots/
             build/run/clientGameTest/logs/
             build/run/clientGameTest/crash-reports/

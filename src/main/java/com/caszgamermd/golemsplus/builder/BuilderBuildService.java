@@ -43,8 +43,58 @@ public final class BuilderBuildService {
                          List<BuilderConstructionPlan.Step> steps,
                          List<BuilderSiteClearance.Target> clearing,
                          boolean ignorePlants,int rulesRevision,
-                         BuilderZones.Layout zones){}
+                         BuilderZones.Layout zones,boolean incrementalClearance,int lastPhysicalY){}
     private static final Map<BuilderGolem,Cache> cached=new WeakHashMap<>();
+    private static final class ClearanceFrontier {
+        Cache plan;
+        UUID job;
+        int layer=Integer.MIN_VALUE,limit,lookahead;
+        long scannedTick=Long.MIN_VALUE;
+    }
+    private static final Map<WorkerStationBlockEntity,ClearanceFrontier>
+            clearanceFrontiers=new WeakHashMap<>();
+    private static ClearanceFrontier clearanceFrontier(WorkerStationBlockEntity table,Cache plan){
+        var state=clearanceFrontiers.computeIfAbsent(table,k->new ClearanceFrontier());
+        if(state.plan!=plan||!java.util.Objects.equals(state.job,table.activeOrder())){
+            state.plan=plan;state.job=table.activeOrder();state.layer=Integer.MIN_VALUE;
+            state.scannedTick=Long.MIN_VALUE;
+        }
+        int y=plan.incrementalClearance()?table.builderActiveLayer(plan.steps()):Integer.MAX_VALUE;
+        if(state.layer!=y){
+            state.layer=y;
+            if(y==Integer.MAX_VALUE||!plan.incrementalClearance()
+                    ||y>=plan.lastPhysicalY()||table.builderInFinishingPass(plan.steps())){
+                state.limit=plan.clearing().size();state.lookahead=state.limit;
+            }else{
+                // Include real heights and grouped companion cells of promoted attachments.
+                int physicalY=y;
+                for(int i:table.builderLayerIndices(plan.steps(),y)){
+                    var step=plan.steps().get(i);
+                    physicalY=Math.max(physicalY,step.y());
+                    if(step.companion()!=null)physicalY=Math.max(physicalY,step.companion().y());
+                }
+                state.limit=physicalY>=plan.lastPhysicalY()?plan.clearing().size()
+                        :BuilderSiteClearance.endThroughY(plan.clearing(),physicalY);
+                state.lookahead=Math.max(state.limit,BuilderSiteClearance.endThroughY(
+                        plan.clearing(),y+BuilderLayerWindow.LAYERS-1));
+            }
+        }else if(plan.incrementalClearance()&&table.builderInFinishingPass(plan.steps())){
+            state.limit=plan.clearing().size();state.lookahead=state.limit;
+        }
+        return state;
+    }
+    private static int clearanceLimit(WorkerStationBlockEntity table,Cache plan){
+        return clearanceFrontier(table,plan).limit;
+    }
+    private static void precheckClearance(ServerLevel level,WorkerStationBlockEntity table,
+            Cache plan,ClearanceFrontier front){
+        long tick=level.getGameTime();
+        if(front.scannedTick==tick||table.builderClearCursor()>=front.lookahead)return;
+        front.scannedTick=tick;
+        boolean mandatory=table.builderClearCursor()<front.limit;
+        BuilderSiteClearance.fastEmptyPrefix(level,table,plan.clearing(),
+                mandatory?front.limit:front.lookahead,mandatory?4096:256);
+    }
     /** One immutable COMPLETE job-zone plan per Planner/job/crew. Assignment
      * work is never repeated on each Builder tick or after a placement.
      */
@@ -729,6 +779,9 @@ public final class BuilderBuildService {
         // Prefer a physically placeable, stocked neighbor from the SAME
         // pose. In particular, hovering Builders can lay a short run
         // without a needless landing, new A* probe or supply journey.
+        Cache clearPlan=cached.get(worker);
+        if(clearPlan!=null&&clearPlan.steps()==steps&&clearPlan.incrementalClearance()
+                &&(table.activeOrder()==null||table.builderClearCursor()<clearanceLimit(table,clearPlan)))return;
         var choice=nearbyDirectFollowup(level,worker,table,steps,zone,completed);
         boolean direct=choice!=null;
         if(BuilderFlight.creative(worker)){
@@ -1267,7 +1320,10 @@ public final class BuilderBuildService {
                 &&table.phase()!=WorkerPhase.COMPLETE){
             try{
                 Cache recoveryPlan=cache(table,worker);
-                if(table.builderClearCursor()>=recoveryPlan.clearing().size()){
+                if(recoveryPlan.incrementalClearance()
+                        &&!reconcileWorkBeforeRecovery(table,recoveryPlan))return;
+                if(table.activeOrder()==null||table.phase()==WorkerPhase.COMPLETE)return;
+                if(table.builderClearCursor()>=clearanceLimit(table,recoveryPlan)){
                     // Scope and vegetation exclusions are virtual completions,
                     // not physical targets. Reconcile before the recovery
                     // watchdog sees an empty excluded-height frontier.
@@ -1538,12 +1594,13 @@ public final class BuilderBuildService {
             if(table.builderCursor()>=plan.steps().size()){
                 table.setPhase(WorkerPhase.COMPLETE);return;
             }
-            // PREPARE THE ENTIRE SELECTED SITE before placing the first
-            // block. A clearing worker visits each exact schematic position,
-            // including AIR cells; the courier may still fetch shulkers in
-            // parallel. A site with an obstruction or no tool cannot start
-            // placing around that obstruction or advance into upper layers.
-            if(table.builderClearCursor()<plan.clearing().size()){
+            // Large solid-only Y+ jobs prepare only the active physical slice.
+            // Explicit-air, legacy and downward jobs retain full-site clearance.
+            if(plan.incrementalClearance()&&!reconcileWorkBeforeRecovery(table,plan))return;
+            if(table.activeOrder()==null||table.phase()==WorkerPhase.COMPLETE)return;
+            var clearance=clearanceFrontier(table,plan);
+            if(plan.incrementalClearance())precheckClearance(level,table,plan,clearance);
+            if(table.builderClearCursor()<clearance.limit){
                 // Every actual crew member can claim a DIFFERENT obstruction
                 // or already-correct schematic cell. Courier stays available
                 // to collect ready shulkers; when this is the only Builder,
@@ -1551,7 +1608,7 @@ public final class BuilderBuildService {
                 boolean courier=worker.getUUID().equals(table.supplyRunner());
                 if(!courier||table.builderWorkerIds().size()==1)
                     BuilderSiteClearance.tick(level,worker,table,owner,
-                            plan.clearing(),plan.steps());
+                            plan.clearing().subList(0,clearance.limit),plan.steps());
                 return;
             }
             // Ignore-plant entries are virtual no-op completions, not
@@ -3197,13 +3254,14 @@ public final class BuilderBuildService {
         }
         try{
             Cache plan=cache(table,worker);
-            if(table.builderClearCursor()<plan.clearing().size()){
+            int clearLimit=clearanceLimit(table,plan);
+            if(table.builderClearCursor()<clearLimit){
                 int claim=table.builderClearClaim(worker.getUUID());
                 String target=claim>=0&&claim<plan.clearing().size()
                         ?plan.clearing().get(claim).pos().toShortString()
                         :"unassigned";
                 return "CLEARING "+table.builderClearCursor()+"/"
-                        +plan.clearing().size()
+                        +clearLimit+" (site="+plan.clearing().size()+")"
                         +" | worker claim="+claim+" target="+target
                         +" | nav="+(worker.getNavigation().isDone()?"idle":"walking")
                         +" | "+table.problem();
@@ -3351,10 +3409,20 @@ public final class BuilderBuildService {
             }
             clearing=List.copyOf(adjusted);
         }
+        int lastPhysicalY=Integer.MIN_VALUE;
+        for(var step:steps)if(!step.ignorePlant()){
+            lastPhysicalY=Math.max(lastPhysicalY,step.y());
+            if(step.companion()!=null)lastPhysicalY=Math.max(lastPhysicalY,step.companion().y());
+        }
+        boolean incrementalClearance=frozen&&schematic.airBlocks().isEmpty()
+                &&clearing.size()>40000
+                &&table.builderHeightMode()==BuilderMaterialRules.FROM_Y_UP
+                &&table.builderMaterialRules().isEmpty()
+                &&lastPhysicalY!=Integer.MIN_VALUE;
         Cache next=new Cache(table.builderFile(),table.builderRotation(),
                 table.builderMirror(),origin,steps,List.copyOf(clearing),
                 table.builderIgnorePlants(),table.builderRuleRevision(),
-                BuilderZones.footprint(steps));
+                BuilderZones.footprint(steps),incrementalClearance,lastPhysicalY);
         cachedWarehousePlans.put(table,next);
         return next;
     }

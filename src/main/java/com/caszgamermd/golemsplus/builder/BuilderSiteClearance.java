@@ -13,8 +13,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Physical, server-authorized site-preparation phase.
  *
- * The exact schematic positions, including explicitly recorded air spaces,
- * are cleared before ANY material is placed. Existing blocks that already
+ * Exact-air jobs clear the entire site first. Large solid-only upward
+ * jobs may clear a bounded active slice before each construction phase. Existing blocks that already
  * match the blueprint are preserved. Nothing outside a selected Litematica
  * region is touched; chests, protection, fluids and player structures with
  * inventories remain protected by BuilderClearance.
@@ -52,6 +52,35 @@ public final class BuilderSiteClearance {
         positions.forEach((p,v)->result.add(new Target(p,v)));
         result.sort(Comparator.comparingInt(t->t.pos().getY()));
         return List.copyOf(result);
+    }
+
+    /** Exclusive upper index in the immutable ascending-Y target list. */
+    public static int endThroughY(List<Target> plan,int y){
+        int lo=0,hi=plan.size();
+        while(lo<hi){
+            int mid=(lo+hi)>>>1;
+            if(plan.get(mid).pos().getY()<=y)lo=mid+1;else hi=mid;
+        }
+        return lo;
+    }
+    /** Read-only verification of loaded air and excluded targets.
+     * Never destroy blocks, force-load, or overtake a physical claim. */
+    static int fastEmptyPrefix(ServerLevel world,WorkerStationBlockEntity table,
+            List<Target> plan,int limit,int budget){
+        if(!table.builderClearClaimsEmpty())return 0;
+        int start=table.builderClearCursor(),i=start,reads=0,virtual=0;
+        int end=Math.min(limit,plan.size());
+        if(table.builderHeightMode()==BuilderMaterialRules.FROM_Y_UP)
+            i=Math.max(i,Math.min(end,endThroughY(plan,table.builderStartY()-1)));
+        while(i<end&&reads<budget&&virtual<65536){
+            var cell=plan.get(i);
+            if("golems_plus:skip".equals(cell.state())){i++;virtual++;continue;}
+            reads++;
+            if(!world.hasChunkAt(cell.pos())||!world.getBlockState(cell.pos()).isAir())break;
+            i++;
+        }
+        if(i>start)table.advanceVerifiedBuilderClearancePrefix(start,i);
+        return i-start;
     }
 
     /** Every assigned non-courier Builder can verify and clear distinct

@@ -589,7 +589,10 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
                     if(tick>sampleTick.get()){
                         double tps=(tick-sampleTick.get())*1_000_000_000.0/Math.max(1,now-sampleAt.get());
                         if(tps<15)lowSince.compareAndSet(0,sampleAt.get());else lowSince.set(0);
-                        System.out.println("[HAND STARTUP TPS] actual="+tps+" requested=20");
+                        var runtime=Runtime.getRuntime();
+                        System.out.println("[HAND STARTUP TPS] actual="+tps+" requested=20"
+                                +" heapUsedMiB="+((runtime.totalMemory()-runtime.freeMemory())/1048576)
+                                +" heapMaxMiB="+(runtime.maxMemory()/1048576));
                         sampleAt.set(now);sampleTick.set(tick);
                         if(lowSince.get()!=0&&now-lowSince.get()>=300_000_000_000L){
                             result.set("LOW_TPS");armed.set(false);

@@ -837,6 +837,17 @@ public final class WorkerStationBlockEntity extends BlockEntity
         sync();
         return builderClearCursor-old;
     }
+    public boolean builderClearClaimsEmpty(){return builderClearClaims.isEmpty();}
+    /** Persist a verified contiguous prefix with one notification. */
+    public boolean advanceVerifiedBuilderClearancePrefix(int expectedCursor,int end){
+        if(activeOrder==null||!isBuilder()||!builderClearClaims.isEmpty()
+                ||builderClearCursor!=expectedCursor||end<=expectedCursor)return false;
+        builderClearVerified.removeIf(i->i<end);
+        builderClearCursor=end;
+        while(builderClearVerified.remove(builderClearCursor))builderClearCursor++;
+        builderClearByFile.put(builderFile,builderClearCursor);
+        sync();return true;
+    }
     public void releaseBuilderClear(UUID worker){
         builderClearClaims.remove(worker);builderClearClaimTick.remove(worker);
     }
