@@ -882,7 +882,7 @@ public final class BuilderBuildService {
      * OnSite on non-scaffold ground. A nearby roof at the same X/Z must
      * never count as arriving at the depot.
      */
-    private static boolean atOnSite(ServerLevel level,BuilderGolem worker,
+    static boolean atOnSite(ServerLevel level,BuilderGolem worker,
             BlockPos depot){
         if(BuilderFlight.creative(worker))return !BuilderFlight.moving(worker)
                 &&BuilderReturnService.withinStorageReach(worker,depot);
