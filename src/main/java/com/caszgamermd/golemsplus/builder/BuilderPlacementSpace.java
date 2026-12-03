@@ -313,6 +313,10 @@ public final class BuilderPlacementSpace {
         if(powered&&blocking&&now>=hold.until()){
             hold=new Yield(hold.target(),hold.destination(),now+100,hold.placingWorker(),false);
             yielding.put(worker,hold);
+            if(!BuilderFlight.moving(worker)&&!BuilderFlight.clear(level,worker,worker.position()))
+                System.out.println("[BUILDER YIELD CONTACT] worker="+worker.getUUID()
+                        +" feet="+worker.position()+" target="+hold.target()
+                        +" body="+worker.getBoundingBox());
             // If local escape keeps failing, try a real depot route.
             // Keep the occupied-cell reservation and all physical cargo.
             if(!BuilderFlight.moving(worker)

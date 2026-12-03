@@ -52,26 +52,28 @@ public final class GolemBreakGameTest {
         });
     }
 
-    @GameTest(maxTicks = 1800, skyAccess = true)
+    @GameTest(structure = "golems_plus_gametest:dome_arena", maxTicks = 1800, skyAccess = true)
     public void idleBuilderGetsSnackAndEatsSeatedAtChairAndTable(GameTestHelper h) {
-        for (int x = 0; x < 8; x++)
-            for (int z = 0; z < 8; z++)
+        for (int x = 12; x <= 28; x++)
+            for (int z = 12; z <= 28; z++){
                 h.setBlock(x, 1, z, Blocks.STONE);
-        h.setBlock(1, 2, 1, WorksiteContent.BUILDER_TABLE);
-        h.setBlock(2, 2, 5, BreakRoomContent.SNACK_MACHINE.defaultBlockState()
+                for(int y=2;y<=5;y++)h.setBlock(x,y,z,Blocks.AIR);
+            }
+        h.setBlock(17, 2, 17, WorksiteContent.BUILDER_TABLE);
+        h.setBlock(18, 2, 21, BreakRoomContent.SNACK_MACHINE.defaultBlockState()
                 .setValue(HorizontalDirectionalBlock.FACING, Direction.EAST));
-        h.setBlock(5, 2, 5, BreakRoomContent.CHAIR.defaultBlockState()
+        h.setBlock(21, 2, 21, BreakRoomContent.CHAIR.defaultBlockState()
                 .setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH));
-        h.setBlock(5, 2, 4, BreakRoomContent.TABLE);
+        h.setBlock(21, 2, 20, BreakRoomContent.TABLE);
 
-        BlockPos home = h.absolutePos(new BlockPos(1, 2, 1));
-        BlockPos chair = h.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos home = h.absolutePos(new BlockPos(17, 2, 17));
+        BlockPos chair = h.absolutePos(new BlockPos(21, 2, 21));
         WorkerStationBlockEntity station =
                 (WorkerStationBlockEntity) h.getLevel().getBlockEntity(home);
         UUID owner = UUID.randomUUID();
         station.claimIfUnowned(owner);
         BuilderGolem worker = new BuilderGolem(WorksiteContent.BUILDER_GOLEM, h.getLevel());
-        BlockPos spawn = h.absolutePos(new BlockPos(2, 2, 2));
+        BlockPos spawn = h.absolutePos(new BlockPos(18, 2, 18));
         worker.setPos(spawn.getX() + .5, spawn.getY(), spawn.getZ() + .5);
         worker.assign(home, owner);
         station.registerBuilderWorker(worker.getUUID());

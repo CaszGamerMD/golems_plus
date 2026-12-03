@@ -1329,8 +1329,50 @@ public final class BuilderFlight {
     /** Traffic escape need not be a work pose: the worker is yielding,
      * not placing. Find a short collision-checked exit from the future
      * block and retain the ordinary flight controller. */
+    private static double overlap(AABB a,AABB b){
+        return Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX))
+                *Math.max(0,Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY))
+                *Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));
+    }
+    /** A neighbor update (e.g. a fence arm) may leave a hovering worker
+     * fractionally intersecting a shape. Normal swept routes must reject
+     * that start. Allow only a real axis step that reduces existing
+     * penetration, never enters a new shape, and never touches lava. */
+    static boolean retreatExistingContact(ServerLevel level,BuilderGolem worker){
+        if(!creative(worker)||moving(worker))return false;
+        AABB start=worker.getBoundingBox().deflate(1e-6);
+        if(!loaded(level,start)||touchesLava(level,start))return false;
+        var initial=new ArrayList<AABB>();
+        for(var shape:level.getBlockCollisions(worker,start))
+            for(AABB box:shape.toAabbs())if(overlap(start,box)>0)initial.add(box);
+        if(initial.isEmpty())return false;
+        Vec3 best=null;double bestReduction=0;
+        for(Direction direction:Direction.values()){
+            Vec3 step=new Vec3(direction.getStepX()*.12,direction.getStepY()*.12,direction.getStepZ()*.12);
+            AABB end=start.move(step),swept=start.minmax(end);
+            if(!loaded(level,swept)||touchesLava(level,swept))continue;
+            boolean safe=true;double reduction=0;
+            for(var shape:level.getBlockCollisions(worker,swept)){
+                for(AABB box:shape.toAabbs()){
+                    double before=overlap(start,box),after=overlap(end,box);
+                    if(overlap(swept,box)<=0)continue;
+                    if(before<=0||after>before+1e-9){safe=false;break;}
+                    reduction+=before-after;
+                }
+                if(!safe)break;
+            }
+            if(safe&&reduction>bestReduction+1e-9){best=step;bestReduction=reduction;}
+        }
+        if(best==null)return false;
+        Vec3 before=worker.position();
+        worker.getNavigation().stop();worker.setDeltaMovement(Vec3.ZERO);
+        worker.move(net.minecraft.world.entity.MoverType.SELF,best);
+        worker.setDeltaMovement(Vec3.ZERO);
+        return worker.position().distanceToSqr(before)>1e-8;
+    }
     static boolean requestVacate(ServerLevel level,BuilderGolem worker,BlockPos target){
         if(!creative(worker)||moving(worker))return false;
+        if(retreatExistingContact(level,worker))return true;
         Vec3 from=worker.position();
         long now=level.getGameTime();
         AABB future=new AABB(target).inflate(.12);
@@ -1345,6 +1387,20 @@ public final class BuilderFlight {
                         &&clear(level,worker,at)&&!BuilderPistonEscape.inLane(level,worker,at)
                         &&level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
                             body(worker,at),e->e!=worker&&e.isAlive()).isEmpty())candidates.add(at);
+            }
+        }
+        for(double dx:new double[]{-.25,0,.25})for(double dz:new double[]{-.25,0,.25}){
+            if(dx==0&&dz==0)continue;
+            Vec3 bend=from.add(dx,0,dz);
+            if(!airSegment(level,worker,from,bend))continue;
+            for(double dy:new double[]{.5,1,1.5,2,3,4}){
+                Vec3 at=bend.add(0,dy,0);
+                if(body(worker,at).intersects(future)||!clear(level,worker,at)
+                        ||BuilderPistonEscape.inLane(level,worker,at)
+                        ||!airSegment(level,worker,bend,at)
+                        ||!level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                            body(worker,at),e->e!=worker&&e.isAlive()).isEmpty())continue;
+                if(commitRoute(level,worker,BlockPos.containing(at),at,List.of(bend,at)))return true;
             }
         }
         candidates.sort(Comparator.comparingDouble(from::distanceToSqr));

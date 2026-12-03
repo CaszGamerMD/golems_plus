@@ -11,6 +11,35 @@ import net.minecraft.world.phys.Vec3;
 
 /** Isolated recovery fixture: no neighboring long test builds. */
 public final class BuilderPropellerRecoveryGameTest {
+    @GameTest(structure="golems_plus_gametest:dome_arena",maxTicks=100,skyAccess=true)
+    public void poweredYieldRetreatsFromFenceContact(GameTestHelper h){
+        var level=h.getLevel();
+        for(int x=6;x<=14;x++)for(int z=6;z<=14;z++){
+            h.setBlock(x,1,z,Blocks.STONE);
+            for(int y=2;y<=8;y++)h.setBlock(x,y,z,Blocks.AIR);
+        }
+        h.setBlock(10,2,10,Blocks.SPRUCE_FENCE);
+        BlockPos fence=h.absolutePos(new BlockPos(10,2,10));
+        var state=level.getBlockState(fence);
+        var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
+        worker.setPos(fence.getX()+.96,fence.getY()+.15,fence.getZ()+.5);
+        worker.setNoGravity(true);level.addFreshEntity(worker);
+        h.onEachTick(()->{
+            if(h.getTick()==1&&BuilderFlight.clear(level,worker,worker.position())){
+                h.fail("Fence overlap fixture did not intersect collision shape");return;
+            }
+            if(!BuilderFlight.clear(level,worker,worker.position()))
+                BuilderFlight.retreatExistingContact(level,worker);
+            else if(h.getTick()>1){
+                if(!level.getBlockState(fence).equals(state)){
+                    h.fail("Fence altered during contact escape");return;
+                }
+                System.out.println("[HAT CONTACT RETREAT PASS] actual collision-resolved escape");
+                h.succeed();
+            }
+        });
+    }
+
     @GameTest(structure="golems_plus_gametest:dome_arena",maxTicks=20,skyAccess=true)
     public void pauseRetainsJobAndRejectsMissingCrew(GameTestHelper h){
         var level=h.getLevel();
