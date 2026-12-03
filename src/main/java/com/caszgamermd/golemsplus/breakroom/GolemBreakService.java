@@ -339,12 +339,12 @@ public final class GolemBreakService {
 
         List<Candidate> snackChoices = new ArrayList<>();
         for (BlockPos machine : machines) {
-            if (reserved(rest, machine)) continue;
+            if (reserved(world,rest, machine)) continue;
             BlockPos approach = front(world, machine);
             if (!canUseMachineFromFront(world, mob, machine)) continue;
             for (Seat seat : seats) {
-                if (seat.table() == null || reserved(rest, seat.chair())
-                        || reserved(rest, seat.table())
+                if (seat.table() == null || reserved(world,rest, seat.chair())
+                        || reserved(world,rest, seat.table())
                         || !reachable(world, mob, seat.chair())) continue;
                 snackChoices.add(new Candidate(Visit.SNACK_MACHINE, machine,
                         approach, seat.chair(), seat.table()));
@@ -353,7 +353,7 @@ public final class GolemBreakService {
 
         List<Candidate> arcadeChoices = new ArrayList<>();
         for (BlockPos arcade : arcades) {
-            if (reserved(rest, arcade)) continue;
+            if (reserved(world,rest, arcade)) continue;
             BlockPos approach = front(world, arcade);
             if (canUseMachineFromFront(world, mob, arcade))
                 arcadeChoices.add(new Candidate(Visit.ARCADE, arcade, approach, null, null));
@@ -362,7 +362,7 @@ public final class GolemBreakService {
         List<Candidate> chairChoices = new ArrayList<>();
         if (snackChoices.isEmpty()) {
             for (Seat seat : seats) {
-                if (reserved(rest, seat.chair()) || !reachable(world, mob, seat.chair())) continue;
+                if (reserved(world,rest, seat.chair()) || !reachable(world, mob, seat.chair())) continue;
                 chairChoices.add(new Candidate(Visit.CHAIR, seat.chair(),
                         seat.chair(), null, seat.table()));
             }
@@ -390,15 +390,25 @@ public final class GolemBreakService {
     }
 
     private static boolean reachable(ServerLevel world, PathfinderMob mob, BlockPos target) {
-        return target != null && world.hasChunkAt(target)
-                && WorkerNavigation.canStandOn(world, mob, target)
-                && WorkerNavigation.canReachExact(world, mob, target);
+        if(target==null||!world.hasChunkAt(target)
+                ||!WorkerNavigation.canStandOn(world,mob,target))return false;
+        // Builders execute terrain-aware exact routes rather than
+        // relying only on vanilla's approximate path endpoints (notably
+        // partial-height chair seats). Probe the same physical planner.
+        if(mob instanceof BuilderGolem)
+            return target.equals(WorkerNavigation.selectExecutableStand(
+                    world,mob,List.of(target)))
+                    ||WorkerNavigation.canReachExact(world,mob,target);
+        return WorkerNavigation.canReachExact(world,mob,target);
     }
 
-    private static boolean reserved(Rest current, BlockPos pos) {
+    private static boolean reserved(ServerLevel world, Rest current, BlockPos pos) {
         if (pos == null) return false;
-        for (Rest other : workers.values()) {
-            if (other == current || other.visit == Visit.NONE) continue;
+        for (var entry : workers.entrySet()) {
+            var mob=entry.getKey();
+            Rest other=entry.getValue();
+            if(mob==null||!mob.isAlive()||mob.level()!=world
+                    ||other==current||other.visit==Visit.NONE)continue;
             if (pos.equals(other.furniture) || pos.equals(other.stand)
                     || pos.equals(other.reservedChair) || pos.equals(other.table))
                 return true;
@@ -427,9 +437,7 @@ public final class GolemBreakService {
     private static boolean canUseMachineFromFront(ServerLevel world, PathfinderMob mob,
                                                   BlockPos machine) {
         BlockPos approach = front(world, machine);
-        return world.hasChunkAt(approach)
-                && WorkerNavigation.canStandOn(world, mob, approach)
-                && WorkerNavigation.canReachExact(world, mob, approach);
+        return reachable(world,mob,approach);
     }
 
     private static boolean validVisit(ServerLevel world, Rest rest) {

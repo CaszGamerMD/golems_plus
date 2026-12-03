@@ -22,15 +22,23 @@ public final class BuilderPropellerRecoveryGameTest {
         BlockPos fence=h.absolutePos(new BlockPos(10,2,10));
         var state=level.getBlockState(fence);
         var worker=new BuilderGolem(WorksiteContent.BUILDER_GOLEM,level);
-        worker.setPos(fence.getX()+.96,fence.getY()+.15,fence.getZ()+.5);
+        // An isolated fence post ends at x=.625; a .65-wide body
+        // centered at .96 merely touches clear air. Center at .78 so
+        // the fixture actually penetrates the existing post.
+        worker.setPos(fence.getX()+.78,fence.getY()+.15,fence.getZ()+.5);
         worker.setNoGravity(true);level.addFreshEntity(worker);
+        if(BuilderFlight.clear(level,worker,worker.position())){
+            h.fail("Fence overlap fixture did not intersect collision shape");return;
+        }
+        Vec3 initial=worker.position();
+        if(!BuilderFlight.retreatExistingContact(level,worker)
+                ||worker.position().distanceToSqr(initial)<1e-8){
+            h.fail("No physical motion from initial fence contact");return;
+        }
         h.onEachTick(()->{
-            if(h.getTick()==1&&BuilderFlight.clear(level,worker,worker.position())){
-                h.fail("Fence overlap fixture did not intersect collision shape");return;
-            }
             if(!BuilderFlight.clear(level,worker,worker.position()))
                 BuilderFlight.retreatExistingContact(level,worker);
-            else if(h.getTick()>1){
+            else {
                 if(!level.getBlockState(fence).equals(state)){
                     h.fail("Fence altered during contact escape");return;
                 }

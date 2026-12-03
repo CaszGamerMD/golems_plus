@@ -54,8 +54,10 @@ public final class GolemBreakGameTest {
 
     @GameTest(structure = "golems_plus_gametest:dome_arena", maxTicks = 1800, skyAccess = true)
     public void idleBuilderGetsSnackAndEatsSeatedAtChairAndTable(GameTestHelper h) {
-        for (int x = 12; x <= 28; x++)
-            for (int z = 12; z <= 28; z++){
+        // Cover the complete 12-block furniture search and 10-block
+        // idle roam radius so a random walk cannot leave the test floor.
+        for (int x = 4; x <= 32; x++)
+            for (int z = 4; z <= 32; z++){
                 h.setBlock(x, 1, z, Blocks.STONE);
                 for(int y=2;y<=5;y++)h.setBlock(x,y,z,Blocks.AIR);
             }
@@ -79,13 +81,21 @@ public final class GolemBreakGameTest {
         station.registerBuilderWorker(worker.getUUID());
         h.getLevel().addFreshEntity(worker);
 
+        BlockPos machine=h.absolutePos(new BlockPos(18,2,21));
+        BlockPos machineFront=machine.relative(h.getLevel().getBlockState(machine)
+                .getValue(HorizontalDirectionalBlock.FACING));
         boolean[] gotSnack = {false};
         boolean[] ateAtSeat = {false};
         boolean[] finishedSnack = {false};
         int[] elapsedTicks = {0};
         h.onEachTick(() -> {
             elapsedTicks[0]++;
-            if (GolemBreakService.hasSnack(worker)) gotSnack[0] = true;
+            if (GolemBreakService.hasSnack(worker)&&!gotSnack[0]){
+                if(!worker.blockPosition().equals(machineFront)){
+                    h.fail("Snack collected without reaching machine front: "+worker.position());return;
+                }
+                gotSnack[0]=true;
+            }
             if (GolemBreakService.eating(worker)) {
                 ateAtSeat[0] = true;
                 if (!GolemBreakService.breakRoomSeated(worker)
@@ -115,7 +125,9 @@ public final class GolemBreakGameTest {
                         + " hasSnack=" + GolemBreakService.hasSnack(worker)
                         + " eating=" + GolemBreakService.eating(worker)
                         + " worker=" + worker.blockPosition()
-                        + " service={" + GolemBreakService.debugStatus(worker) + "}");
+                        + " service={" + GolemBreakService.debugStatus(worker) + "}"
+                        + " nav="+com.caszgamermd.golemsplus.worker.WorkerNavigation.debugStatus(worker)
+                        + " walking="+worker.breakRoomWalking());
             }
         });
     }
