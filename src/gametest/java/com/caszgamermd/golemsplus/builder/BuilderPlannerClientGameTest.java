@@ -422,18 +422,6 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
      * real UI start at 20 TPS. Never truncate the job to its first layer:
      * doing so would remove the very planning overhead being measured. */
     private static void runHandStartup(ClientGameTestContext context){
-        // A real player normally continues using the client. The unattended
-        // UI harness must not enter Minecraft's ten-minute 10 FPS AFK mode,
-        // which also throttled this integrated server to 10 ticks/second.
-        // Only this test client is changed; do not alter player preferences
-        // or the real 20 TPS server target.
-        context.runOnClient(mc->{
-            var option=mc.options.inactivityFpsLimit();
-            var minimized=Enum.valueOf(option.get().getDeclaringClass(),"MINIMIZED");
-            option.set(minimized);
-            require(option.get()==minimized,"Could not disable AFK FPS limit in test client");
-            System.out.println("[HAND STARTUP CLIENT] inactivityFpsLimit="+option.get().name());
-        });
         // Preserve the old valid-palette classification exactly.
         for(String encoded:List.of("minecraft:stone","minecraft:oak_slab[waterlogged=true]",
                 "minecraft:oak_slab[type=top,waterlogged=true,foo=bar]",
@@ -669,6 +657,19 @@ public final class BuilderPlannerClientGameTest implements FabricClientGameTest 
         finally{armed.set(false);}
     }
     @Override public void runTest(ClientGameTestContext context){
+        // A real player normally continues using the client. The unattended
+        // UI harness must not enter Minecraft's ten-minute 10 FPS AFK mode,
+        // which also throttled this integrated server to 10 ticks/second.
+        // Only this test client is changed; do not alter player preferences
+        // or the real 20 TPS server target.
+        context.runOnClient(mc->{
+            var option=mc.options.inactivityFpsLimit();
+            var minimized=Enum.valueOf(option.get().getDeclaringClass(),"MINIMIZED");
+            option.set(minimized);
+            require(option.get()==minimized,"Could not disable AFK FPS limit in test client");
+            System.out.println("[PLANNER CLIENT CONFIG] inactivityFpsLimit="+option.get().name());
+        });
+
         if("true".equals(System.getenv("GOLEMS_CLIENT_HAND_STARTUP"))){runHandStartup(context);return;}
         if(domeBuild()){runDome(context);return;}
         try(var game=context.worldBuilder().create()){

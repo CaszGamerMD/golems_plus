@@ -39,12 +39,29 @@ public final class BuilderDomeConstructionGameTest {
         }catch(Exception e){helper.fail("Could not unpack Dome "+e);return;}
         final LitematicFileReader.Schematic schematic;
         final List<BuilderConstructionPlan.Step> steps;
+        final BlockPos origin;
+        final LitematicFileReader.Schematic frozen;
         try {
             schematic=LitematicFileReader.read(source);
-            BlockPos origin=helper.absolutePos(new BlockPos(8,2,8));
-            var site=new BuildSite(origin.getX(),origin.getY(),origin.getZ(),
-                    BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
-            steps=BuilderConstructionPlan.create(schematic,site,true).steps();
+            var all=new ArrayList<LitematicFileReader.Block>(schematic.blocks());
+            all.addAll(schematic.airBlocks());
+            int minX=all.stream().mapToInt(LitematicFileReader.Block::x).min().orElseThrow();
+            int minY=all.stream().mapToInt(LitematicFileReader.Block::y).min().orElseThrow();
+            int minZ=all.stream().mapToInt(LitematicFileReader.Block::z).min().orElseThrow();
+            BlockPos base=helper.absolutePos(new BlockPos(8,2,8));
+            origin=base.offset(-minX,-minY,-minZ);
+            var solids=new ArrayList<LitematicFileReader.Block>();
+            var air=new ArrayList<LitematicFileReader.Block>();
+            for(var cell:schematic.blocks()){
+                var p=origin.offset(cell.x(),cell.y(),cell.z());
+                solids.add(new LitematicFileReader.Block(p.getX(),p.getY(),p.getZ(),cell.state()));
+            }
+            for(var cell:schematic.airBlocks()){
+                var p=origin.offset(cell.x(),cell.y(),cell.z());
+                air.add(new LitematicFileReader.Block(p.getX(),p.getY(),p.getZ(),cell.state()));
+            }
+            frozen=BuilderPlacementSnapshot.decode(BuilderPlacementSnapshot.encode("Dome",solids,air));
+            steps=BuilderConstructionPlan.create(frozen,BuilderPlacementSnapshot.worldSpaceSite(),true).steps();
             // Multi-cell objects now generate ONE work claim / one item;
             // the source schematic still has every physical occupied cell.
             // Never mistake fewer logical jobs for missing dome geometry.
@@ -79,12 +96,15 @@ public final class BuilderDomeConstructionGameTest {
         for(int x=4;x<=42;x++)for(int z=4;z<=42;z++)
             helper.setBlock(x,1,z,Blocks.STONE);
         var fixtureOrigin=helper.absolutePos(new BlockPos(8,2,8));
-        var fixtureSite=new BuildSite(fixtureOrigin.getX(),fixtureOrigin.getY(),fixtureOrigin.getZ(),
-                BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
-        for(var cell:BuilderSiteClearance.targets(schematic,fixtureSite)){
-            // This is disposable GameTest setup, not production clearance.
+        var clearance=BuilderSiteClearance.targets(frozen,BuilderPlacementSnapshot.worldSpaceSite());
+        for(var cell:clearance){
             if(cell.pos().getY()>=fixtureOrigin.getY())
                 level.setBlock(cell.pos(),Blocks.AIR.defaultBlockState(),2);
+        }
+        var plannerCell=helper.absolutePos(new BlockPos(4,2,7));
+        var chestCell=helper.absolutePos(new BlockPos(5,2,7));
+        if(clearance.stream().anyMatch(c->c.pos().equals(plannerCell)||c.pos().equals(chestCell))){
+            helper.fail("Dome fixture overlaps Planner or chest");return;
         }
         helper.setBlock(4,2,7,WorksiteContent.BUILDER_TABLE);
         helper.setBlock(5,2,7,Blocks.CHEST);
@@ -107,19 +127,15 @@ public final class BuilderDomeConstructionGameTest {
         }
         Path folder=FabricLoader.getInstance().getConfigDir()
                 .resolve("golems_plus").resolve("schematics");
-        String filename="placed-gametest-dome.litematic";
+        String filename="placed-gametest-dome-"+id+".gpb";
         try {
             Files.createDirectories(folder);
-            Files.copy(source,folder.resolve(filename),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.write(folder.resolve(filename),BuilderPlacementSnapshot.encode(
+                    "Dome",frozen.blocks(),frozen.airBlocks()));
         }catch(Exception e){helper.fail("Cannot stage Dome for production reader "+e);return;}
-        var data=BuilderConstructionPlan.create(schematic,
-                new BuildSite(helper.absolutePos(new BlockPos(8,2,8)).getX(),
-                        helper.absolutePos(new BlockPos(8,2,8)).getY(),
-                        helper.absolutePos(new BlockPos(8,2,8)).getZ(),
-                        BuildSite.Rotation.NONE,BuildSite.Mirror.NONE),true);
+        var data=BuilderConstructionPlan.create(frozen,BuilderPlacementSnapshot.worldSpaceSite(),true);
         if(!table.setPlacedBuilderPlan(id,filename,"Dome",
-                helper.absolutePos(new BlockPos(8,2,8)),0,0,
+                fixtureOrigin,0,0,
                 steps.size(),data.unsupported().size())
                 ||!table.setBuilderMaterialStorage(id,supplyPos)
                 ||!table.setBuilderIgnorePlants(id,true)){
