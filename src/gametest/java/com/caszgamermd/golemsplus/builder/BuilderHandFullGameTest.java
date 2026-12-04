@@ -538,6 +538,37 @@ public final class BuilderHandFullGameTest {
             // Request faster ticks in the isolated test server; actual TPS is measured below.
             level.getServer().tickRateManager().setTickRate(1000.0F);
             var profile=HandTickProfile.start();
+            // Optional diagnostic runs the unchanged original full plan, but
+            // stops after the upper containment layers have been constructed.
+            final boolean focus105=Boolean.parseBoolean(System.getenv("HAND_LAYER105_DIAGNOSTIC"));
+            var watched=new java.util.LinkedHashMap<BlockPos,Integer>();
+            if(focus105){
+                for(int i=0;i<finalPlan.steps().size();i++){
+                    var st=finalPlan.steps().get(i);
+                    if(st.y()!=origin.getY()+48)continue;
+                    int x=st.x()-origin.getX(),z=st.z()-origin.getZ();
+                    if(st.encodedState().equals("minecraft:black_carpet")&&x>=64&&x<=66&&z>=70&&z<=72
+                            ||st.encodedState().startsWith("minecraft:player_head[")&&x==71&&z==63)
+                        watched.put(new BlockPos(st.x(),st.y(),st.z()),i);
+                }
+                if(watched.size()!=10){h.fail("Expected 9 carpet cells plus 1 player head, found "+watched);return;}
+                System.out.println("[HAND 105 WATCH] targets="+watched);
+                for(var b:cells){
+                    if(b.y()<origin.getY()+43||b.y()>origin.getY()+55)continue;
+                    var state=b.state();
+                    if(!(state.startsWith("minecraft:water[")||state.equals("minecraft:water")
+                            ||BuilderWaterPass.isWaterlogged(state)||BuilderWaterPass.isBubbleColumn(state)))continue;
+                    var pos=new BlockPos(b.x(),b.y(),b.z());
+                    if(watched.keySet().stream().anyMatch(at->Math.abs(at.getX()-pos.getX())
+                            +Math.abs(at.getZ()-pos.getZ())<=9))
+                        System.out.println("[HAND 105 PLANNED FLUID] pos="+pos+" sourceLayer="+(57+pos.getY()-origin.getY())
+                                +" state="+state);
+                }
+            }
+            var lastWatched=new java.util.HashMap<BlockPos,String>();
+            var seenCorrect=new java.util.HashSet<BlockPos>();
+            var seenLost=new java.util.HashSet<BlockPos>();
+            var seenWet=new java.util.HashSet<BlockPos>();
             long started=System.nanoTime();
             var watchdog=new BuilderTpsWatchdog(h.getTick(),started);
             int[] best={0},bestLedger={0},lastClear={0};
@@ -549,6 +580,33 @@ public final class BuilderHandFullGameTest {
             h.startSequence().thenExecuteFor(100000000,()->{
                 long tick=h.getTick(),now=System.nanoTime(),elapsed=(now-started)/1_000_000;
                 boolean slow=watchdog.update(tick,now);
+                if(focus105){
+                    for(var entry:watched.entrySet()){
+                        var pos=entry.getKey();int index=entry.getValue();
+                        var st=finalPlan.steps().get(index);
+                        var actual=level.getBlockState(pos);
+                        var want=BuilderBlockResolver.expectedState(st.encodedState(),site.rotation(),site.mirror());
+                        boolean matched=want!=null&&BuilderPlacementState.matches(actual,want);
+                        boolean wet=level.getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER);
+                        if(matched)seenCorrect.add(pos);
+                        else if(seenCorrect.contains(pos))seenLost.add(pos);
+                        if(wet)seenWet.add(pos);
+                        var fluid=new StringBuilder();
+                        for(var side:net.minecraft.core.Direction.values()){
+                            var near=level.getFluidState(pos.relative(side));
+                            if(!near.isEmpty())fluid.append(side).append(':').append(near).append(';');
+                        }
+                        // Inspect the vertical feed from the exact gate layer.
+                        var above2=level.getFluidState(pos.above(2));
+                        if(!above2.isEmpty())fluid.append("UP2:").append(above2);
+                        String current=actual+" ledger="+table.builderStepFinished(index)
+                                +" waterAtCell="+wet+" adjacentFluid="+fluid;
+                        if(!current.equals(lastWatched.put(pos,current)))
+                            System.out.println("[HAND 105 CHANGE] tick="+tick+" index="+index+" pos="+pos
+                                    +" "+current+" matched="+matched+" everMatched="+seenCorrect.contains(pos)
+                                    +" everLost="+seenLost.contains(pos)+" everWet="+seenWet.contains(pos));
+                    }
+                }
                 if(tick%5000==0){
                     var heap=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
                     long used=heap.getUsed()/1048576L;
@@ -624,6 +682,17 @@ public final class BuilderHandFullGameTest {
                 for(int y=0;y<HEIGHT;y++){
                     if(layerCorrect[y]>0)highestTouched=y;
                     if(highestComplete==y-1&&layerCorrect[y]==perLayer[y])highestComplete=y;
+                }
+                if(focus105&&(highestTouched>=53||slow||elapsed>=600_000||now-lastProgress[0]>=stallNanos)){
+                    profile.finish();
+                    System.out.println("[HAND 105 DIAGNOSTIC] outcome=CAPTURED tick="+tick+" ms="+elapsed
+                            +" highestSourceLayer="+(57+highestTouched)+" layer105="+layerCorrect[48]+"/"+perLayer[48]
+                            +" everMatched="+seenCorrect+" everLost="+seenLost+" everWet="+seenWet
+                            +" problem="+table.problem());
+                    for(var entry:watched.entrySet())
+                        System.out.println("[HAND 105 FINAL] pos="+entry.getKey()+" index="+entry.getValue()
+                                +" "+lastWatched.get(entry.getKey()));
+                    h.succeed();return;
                 }
                 if(!level.getBlockState(sentinel).is(Blocks.GOLD_BLOCK)||!level.getBlockState(lower).is(Blocks.BEDROCK)){
                     profile.finish();

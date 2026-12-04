@@ -1,0 +1,54 @@
+name: HAND layer 105 - carpet and water diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/hand-layer105-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
+      HAND_LAYER105_DIAGNOSTIC: 'true'
+      GOLEMS_BUILDER_SCAFFOLDING: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Isolate original HAND test
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandFullGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+          printf '\n' >> build.gradle
+          echo 'tasks.named("runGameTest", JavaExec) { maxHeapSize = "4g" }' >> build.gradle
+      - name: Observe real builders and fluid transitions through layer 110
+        run: |
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-layer105.log"
+          grep -F '[HAND 105 DIAGNOSTIC] outcome=CAPTURED' "$RUNNER_TEMP/hand-layer105.log"
+      - name: Summarize target history
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/hand-layer105.log"; then
+            grep -E '\[HAND 105 (WATCH|CHANGE|FINAL|DIAGNOSTIC)\]' "$RUNNER_TEMP/hand-layer105.log" | tail -n 100 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-layer105-evidence
+          path: ${{ runner.temp }}/hand-layer105.log
