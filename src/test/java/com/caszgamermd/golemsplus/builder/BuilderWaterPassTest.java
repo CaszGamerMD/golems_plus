@@ -73,4 +73,32 @@ class BuilderWaterPassTest {
         assertFalse(BuilderWaterNeighborhood.releasesWater(new BuilderConstructionPlan.Step(
             2,10,0,BuilderDeferredState.flowStep("minecraft:lava[level=6]"),null)));
     }
+    @Test void sourceWaitsForDownstreamGateAndFloorButNotUnrelatedLayerWork(){
+        var steps=java.util.List.of(
+            new BuilderConstructionPlan.Step(0,10,0,"minecraft:water[level=0]",BuilderWaterPass.WATER_BUCKET),
+            new BuilderConstructionPlan.Step(1,10,0,BuilderDeferredState.flowStep("minecraft:water[level=1]"),null),
+            new BuilderConstructionPlan.Step(2,10,0,BuilderDeferredState.flowStep("minecraft:water[level=2]"),null),
+            new BuilderConstructionPlan.Step(3,10,0,BuilderDeferredState.flowStep("minecraft:water[level=3]"),null),
+            new BuilderConstructionPlan.Step(3,9,0,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(3,10,1,"minecraft:oak_fence_gate[open=false]","minecraft:oak_fence_gate"),
+            new BuilderConstructionPlan.Step(20,10,0,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(3,11,0,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(5,10,0,"minecraft:stone","minecraft:stone"));
+        var neighbors=new BuilderWaterNeighborhood(steps);
+        assertFalse(neighbors.ready(0,i->i==5),"Downstream floor must exist");
+        assertFalse(neighbors.ready(0,i->i==4),"Downstream gate must exist");
+        assertTrue(neighbors.ready(0,i->i==4||i==5),
+                "No wait for natural flow, overhead, distant work or disconnected dry cells");
+        assertTrue(neighbors.ready(steps.getFirst(),i->i==4||i==5));
+    }
+    @Test void plannedDownwardFlowWaitsForLowerContainment(){
+        var steps=java.util.List.of(
+            new BuilderConstructionPlan.Step(0,10,0,"minecraft:water[level=0]",BuilderWaterPass.WATER_BUCKET),
+            new BuilderConstructionPlan.Step(1,10,0,BuilderDeferredState.flowStep("minecraft:water[level=1]"),null),
+            new BuilderConstructionPlan.Step(1,9,0,BuilderDeferredState.flowStep("minecraft:water[level=8]"),null),
+            new BuilderConstructionPlan.Step(1,8,0,"minecraft:stone","minecraft:stone"));
+        var neighbors=new BuilderWaterNeighborhood(steps);
+        assertFalse(neighbors.ready(0,i->false));
+        assertTrue(neighbors.ready(0,i->i==3));
+    }
 }

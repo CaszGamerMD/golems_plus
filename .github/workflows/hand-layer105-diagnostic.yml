@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/hand-layer105-diagnostic.yml'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderWaterNeighborhood.java'
+      - 'src/test/java/com/caszgamermd/golemsplus/builder/BuilderWaterPassTest.java'
 permissions:
   contents: read
 jobs:
@@ -41,6 +43,8 @@ jobs:
           set -o pipefail
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-layer105.log"
           grep -F '[HAND 105 DIAGNOSTIC] outcome=CAPTURED' "$RUNNER_TEMP/hand-layer105.log"
+          grep -E '\[HAND 105 DIAGNOSTIC\].*highestSourceLayer=110 .*everLost=\[\].*everWet=\[\]' "$RUNNER_TEMP/hand-layer105.log"
+          test "$(grep -cE '\[HAND 105 FINAL\].*Block\{minecraft:black_carpet\}' "$RUNNER_TEMP/hand-layer105.log")" -eq 9
       - name: Summarize target history
         if: always()
         run: |
