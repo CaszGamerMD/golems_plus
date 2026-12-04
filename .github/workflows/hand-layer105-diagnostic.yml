@@ -11,6 +11,11 @@ permissions:
   contents: read
 jobs:
   diagnose:
+    name: HAND layer 105 trial ${{ matrix.trial }}
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -43,8 +48,9 @@ jobs:
           set -o pipefail
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-layer105.log"
           grep -F '[HAND 105 DIAGNOSTIC] outcome=CAPTURED' "$RUNNER_TEMP/hand-layer105.log"
-          grep -E '\[HAND 105 DIAGNOSTIC\].*highestSourceLayer=110 .*everLost=\[\].*everWet=\[\]' "$RUNNER_TEMP/hand-layer105.log"
+          grep -E '\[HAND 105 DIAGNOSTIC\].*highestSourceLayer=110 layer105=917/917 .*everLost=\[\].*everWet=\[\]' "$RUNNER_TEMP/hand-layer105.log"
           test "$(grep -cE '\[HAND 105 FINAL\].*Block\{minecraft:black_carpet\}' "$RUNNER_TEMP/hand-layer105.log")" -eq 9
+          test "$(grep -cE '\[HAND 105 FINAL\].*Block\{minecraft:player_head\}.*waterAtCell=false' "$RUNNER_TEMP/hand-layer105.log")" -eq 1
       - name: Summarize target history
         if: always()
         run: |
@@ -54,5 +60,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hand-layer105-evidence
+          name: hand-layer105-evidence-${{ matrix.trial }}
           path: ${{ runner.temp }}/hand-layer105.log
