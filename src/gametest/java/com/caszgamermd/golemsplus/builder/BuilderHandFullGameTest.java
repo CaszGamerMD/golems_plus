@@ -768,9 +768,9 @@ public final class BuilderHandFullGameTest {
                     for(int i=0;i<finalPlan.steps().size();i++){
                         var step=finalPlan.steps().get(i);
                         boolean bubble=BuilderWaterPass.isBubbleColumn(step.encodedState());
-                        boolean source="minecraft:water".equals(step.encodedState())
+                        boolean sourceCell="minecraft:water".equals(step.encodedState())
                                 ||step.encodedState().startsWith("minecraft:water[")&&step.encodedState().contains("level=0");
-                        if(step.ignorePlant()||!bubble&&!source)continue;
+                        if(step.ignorePlant()||!bubble&&!sourceCell)continue;
                         var at=new BlockPos(step.x(),step.y(),step.z());
                         var live=level.getBlockState(at);
                         // Falling or horizontal water is not a completed source.
