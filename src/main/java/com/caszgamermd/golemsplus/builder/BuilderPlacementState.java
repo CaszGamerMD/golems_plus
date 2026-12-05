@@ -112,6 +112,12 @@ public final class BuilderPlacementState {
                     ||((actual.is(Blocks.PISTON)||actual.is(Blocks.STICKY_PISTON))
                         &&name.equals("extended"))
                     ||(id.endsWith("_leaves")&&name.equals("distance"))
+                    // Item-placed leaves are persistent in vanilla. Accept
+                    // that safer state for natural schematic leaves, but
+                    // never accept decaying leaves for a persistent target.
+                    ||(id.endsWith("_leaves")&&name.equals("persistent")
+                        &&Boolean.TRUE.equals(actual.getValue(property))
+                        &&Boolean.FALSE.equals(schematic.getValue(property)))
                     ||(name.equals("snowy")
                         &&(id.equals("grass_block")||id.equals("mycelium")
                             ||id.equals("podzol")))
