@@ -760,6 +760,26 @@ public final class BuilderHandFullGameTest {
                     }
                     System.out.println("[HAND FULL MISSING SUMMARY] "+missing);
                     System.out.println("[HAND MISSING PISTON SUMMARY] reached-layer mismatches="+pistonSamples+" classifications="+pistonSummary);
+                    // Sample only at the terminal audit, not during construction.
+                    var waterAudit=new BuilderWaterNeighborhood(finalPlan.steps());
+                    var waterReasons=new java.util.TreeMap<String,Integer>();
+                    int waterSamples=0;
+                    for(int i=0;i<finalPlan.steps().size();i++){
+                        var step=finalPlan.steps().get(i);
+                        if(step.ignorePlant()||!("minecraft:water".equals(step.encodedState())
+                                ||step.encodedState().startsWith("minecraft:water[")&&step.encodedState().contains("level=0")))continue;
+                        var at=new BlockPos(step.x(),step.y(),step.z());
+                        var live=level.getBlockState(at);
+                        if(live.is(Blocks.WATER))continue;
+                        boolean ledgerReady=table.builderWaterNeighborsReady(finalPlan.steps(),step);
+                        boolean physicalReady=table.builderWaterNeighborsPresent(finalPlan.steps(),step);
+                        String key="layer="+(57+at.getY()-origin.getY())+" ledgerReady="+ledgerReady
+                                +" physicalReady="+physicalReady+" finished="+table.builderStepFinished(i);
+                        waterReasons.merge(key,1,Integer::sum);
+                        if(waterSamples++<120)System.out.println("[HAND WATER BLOCKER] index="+i+" pos="+at+" "+key
+                                +" actual="+live+" reason="+waterAudit.describePhysicalBlocker(level,step,site.rotation(),site.mirror()));
+                    }
+                    System.out.println("[HAND WATER BLOCKER SUMMARY] "+waterReasons);
                     for(var worker:crew)System.out.println("[HAND FULL WORKER] "+worker.blockPosition()+" "+BuilderBuildService.debugStatus(level,worker));
                     if(outcome.equals("PASS"))h.succeed();else h.fail("Full HAND "+outcome+" "+correct+"/"+expected.size());
                 }
