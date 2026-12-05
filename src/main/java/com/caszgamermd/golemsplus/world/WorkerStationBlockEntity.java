@@ -1380,7 +1380,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                     ||dependencyLayers[i]!=y
                     ||rotating&&lateRetryRank.getOrDefault(i,0)!=rank
                     ||!com.caszgamermd.golemsplus.builder.BuilderWaterPass.samePhase(steps.get(i).encodedState(),steps.get(active).encodedState()))continue;
-            if(!stallGroupCell(steps.get(i)))return false;
+            if(!stallGroupCell(steps.get(i),i))return false;
             pending.add(i);
         }
         if(pending.isEmpty())return false;
@@ -1393,7 +1393,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 if(builderFinishedSteps.contains(i)||steps.get(i).ignorePlant()||pending.contains(i)
                         ||!rotating&&lateFluidSteps.contains(i))continue;
                 for(int a:dependencyAnchors[i])if(pending.contains(a)){
-                    if(!stallGroupCell(steps.get(i)))return false;
+                    if(!stallGroupCell(steps.get(i),i))return false;
                     pending.add(i);changed=true;break;
                 }
             }
@@ -1427,9 +1427,20 @@ public final class WorkerStationBlockEntity extends BlockEntity
         setProblem("Retrying "+pending.size()+" blocked attachment/fluid actions in final construction pass");
         setChanged();return true;
     }
-    private static boolean stallGroupCell(com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step step){
+    private boolean stallGroupCell(com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step step,int index){
         if(step.ignorePlant()||step.companion()!=null)return false;
         String state=step.encodedState();
+        // A full coral cell reopened by the physical audit was already
+        // constructed. An operating piston or enclosed wet machine can
+        // temporarily make its repair impossible. Rotate the paid repair
+        // and its dependents, never an original unpaid structural cell.
+        // The index remains unfinished and will be retried, not skipped.
+        if(completedRepairAttempts.containsKey(index)
+                && (state.equals("minecraft:tube_coral_block")
+                    ||state.equals("minecraft:brain_coral_block")
+                    ||state.equals("minecraft:bubble_coral_block")
+                    ||state.equals("minecraft:fire_coral_block")
+                    ||state.equals("minecraft:horn_coral_block")))return true;
         return com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(state)
                 ||com.caszgamermd.golemsplus.builder.BuilderWaterPass.livingWetCoral(state)
                 ||com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(state)
