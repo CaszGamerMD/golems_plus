@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Compare flight access caching and cheap pose rejection against the coral recovery baseline.
+  # Retest the optimized full HAND with bounded stocked-worker long-distance claim recovery.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]

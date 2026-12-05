@@ -12,6 +12,12 @@ final class BuilderCrewRecovery {
     // Bounded allowance since NEW completed work, never reset by route churn.
     // 2400 ticks permits over 1300 blocks of nominal creative-hat flight.
     static final int FLIGHT_GRACE_TICKS=2400;
+    /** Permit one bounded approach from the claim's original distance.
+     * A vertical depot trip can exceed 160 ticks even at full flight speed.
+     * Neither subsequent motion nor repeated recovery polls renew this budget. */
+    static int stockedApproachBudget(double distance){
+        return Math.max(160,Math.min(1200,160+(int)Math.ceil(Math.max(0,distance-5)*4)));
+    }
     static boolean hasProductiveFlight(ServerLevel level,WorkerStationBlockEntity table){
         long now=level.getGameTime();
         for(UUID id:table.builderWorkerIds()){
@@ -39,6 +45,7 @@ final class BuilderCrewRecovery {
         final Map<UUID,BlockPos> parking=new HashMap<>();
         final Map<UUID,Integer> hatClaim=new HashMap<>();
         final Map<UUID,Long> hatClaimSince=new HashMap<>();
+        final Map<UUID,Integer> hatClaimBudget=new HashMap<>();
         final Map<Integer,Set<UUID>> hatTried=new HashMap<>();
         final Map<Integer,Long> hatRetry=new HashMap<>();
         final Map<Integer,UUID> railRetained=new HashMap<>();
@@ -250,7 +257,16 @@ final class BuilderCrewRecovery {
                 }
             }
             int claim=table.claimedStep(worker.getUUID());UUID id=worker.getUUID();
-            if(s.hatClaim.getOrDefault(id,-2)!=claim){s.hatClaim.put(id,claim);s.hatClaimSince.put(id,now);}
+            if(s.hatClaim.getOrDefault(id,-2)!=claim){
+                s.hatClaim.put(id,claim);s.hatClaimSince.put(id,now);
+                int budget=160;
+                if(claim>=0&&claim<steps.size()){
+                    var target=steps.get(claim);
+                    budget=stockedApproachBudget(Math.sqrt(worker.distanceToSqr(
+                            target.x()+.5,target.y()+.5,target.z()+.5)));
+                }
+                s.hatClaimBudget.put(id,budget);
+            }
             if(layer==Integer.MAX_VALUE||now-s.lastProgress<STALL||now<s.graceUntil
                     ||now-s.hatClaimSince.getOrDefault(id,now)<160
                     ||BuilderFlight.moving(worker)||BuilderFlight.makingProgress(worker,now)||worker.hasSupplyBox()
@@ -266,6 +282,14 @@ final class BuilderCrewRecovery {
             var resolved=BuilderBlockResolver.resolve(step.encodedState(),
                     BuildSite.Rotation.values()[table.builderRotation()/90],
                     BuildSite.Mirror.values()[table.builderMirror()]);
+            if(resolved!=null&&worker.carriedCount(resolved.item())>0
+                    &&worker.distanceToSqr(target.getX()+.5,target.getY()+.5,target.getZ()+.5)>25
+                    &&now-s.hatClaimSince.getOrDefault(id,now)<s.hatClaimBudget.getOrDefault(id,160)){
+                // Do not hand off a stocked distant worker during a short
+                // stationary gap between flight legs. Local stuck work
+                // and the existing supply watchdog remain unchanged.
+                return false;
+            }
             if(resolved!=null&&(resolved.state().getBlock() instanceof net.minecraft.world.level.block.SlabBlock
                     ||resolved.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                     ||BuilderAnchorSchedule.attachedControl(resolved.state()))
