@@ -763,6 +763,7 @@ public final class BuilderHandFullGameTest {
                     // Sample only at the terminal audit, not during construction.
                     var waterAudit=new BuilderWaterNeighborhood(finalPlan.steps());
                     var waterReasons=new java.util.TreeMap<String,Integer>();
+                    var waterBarrierTypes=new java.util.TreeMap<String,Integer>();
                     int waterSamples=0;
                     for(int i=0;i<finalPlan.steps().size();i++){
                         var step=finalPlan.steps().get(i);
@@ -776,10 +777,18 @@ public final class BuilderHandFullGameTest {
                         String key="layer="+(57+at.getY()-origin.getY())+" ledgerReady="+ledgerReady
                                 +" physicalReady="+physicalReady+" finished="+table.builderStepFinished(i);
                         waterReasons.merge(key,1,Integer::sum);
+                        String reason=waterAudit.describePhysicalBlocker(level,step,site.rotation(),site.mirror());
+                        // Summarize ALL blocked sources by first failing barrier, not just the first 120 samples.
+                        int detail=reason.indexOf(" expected=");
+                        String classification=detail>=0?reason.substring(detail+1):
+                                reason.startsWith("unloaded ")?"unloaded barrier":
+                                reason.startsWith("unresolved ")?"unresolved barrier":reason;
+                        waterBarrierTypes.merge(classification,1,Integer::sum);
                         if(waterSamples++<120)System.out.println("[HAND WATER BLOCKER] index="+i+" pos="+at+" "+key
-                                +" actual="+live+" reason="+waterAudit.describePhysicalBlocker(level,step,site.rotation(),site.mirror()));
+                                +" actual="+live+" reason="+reason);
                     }
                     System.out.println("[HAND WATER BLOCKER SUMMARY] "+waterReasons);
+                    System.out.println("[HAND WATER BARRIER TYPES] "+waterBarrierTypes);
                     for(var worker:crew)System.out.println("[HAND FULL WORKER] "+worker.blockPosition()+" "+BuilderBuildService.debugStatus(level,worker));
                     if(outcome.equals("PASS"))h.succeed();else h.fail("Full HAND "+outcome+" "+correct+"/"+expected.size());
                 }
