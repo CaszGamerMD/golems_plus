@@ -1176,23 +1176,37 @@ public final class BuilderFlight {
         var memo=unrestricted?accessRetry(level):null;
         var key=unrestricted?accessKey(worker,target,null,bodyBlocking,AccessKind.INTEGER):null;
         if(memo!=null&&memo.waiting(key,now))return null;
-        var candidates = new ArrayList<BlockPos>();
-        for (int dy = unrestricted?-4:-2; dy <= (unrestricted?4:1); dy++)
-            for (int dx = -4; dx <= 4; dx++)
-                for (int dz = -4; dz <= 4; dz++) {
-                    BlockPos pose = target.offset(dx, dy, dz);
-                    if (inEnvelope(worker, origin(worker), feet(pose))
-                            && safeWorkPose(level, worker, target, feet(pose),bodyBlocking)) candidates.add(pose);
-                }
         BlockPos found=null;
         if(unrestricted){
-            var upper=candidates.stream().filter(p->p.getY()>=target.getY()).toList();
-            if(!upper.isEmpty()&&upper.size()!=candidates.size())
-                found=select(level,worker,upper);
-        }
-        if(found==null)found=select(level,worker,candidates);
+            // Upper stances already have priority. Do not spend collision
+            // queries on lower stances unless the preferred search fails.
+            // The combined fallback retains its original candidate order
+            // and search budget, including a second chance at upper poses.
+            var upper=workCandidates(level,worker,target,bodyBlocking,0,4);
+            if(!upper.isEmpty())found=select(level,worker,upper);
+            if(found==null){
+                var lower=workCandidates(level,worker,target,bodyBlocking,-4,-1);
+                if(!lower.isEmpty()){
+                    lower.addAll(upper);
+                    found=select(level,worker,lower);
+                }
+            }
+        }else found=select(level,worker,workCandidates(level,worker,target,bodyBlocking,-2,1));
         if(found==null&&memo!=null)memo.failed(key,now);
         return found;
+    }
+    private static ArrayList<BlockPos> workCandidates(ServerLevel level,BuilderGolem worker,
+            BlockPos target,boolean bodyBlocking,int minDy,int maxDy){
+        var candidates=new ArrayList<BlockPos>();
+        Vec3 anchor=origin(worker);
+        for(int dy=minDy;dy<=maxDy;dy++)
+            for(int dx=-4;dx<=4;dx++)
+                for(int dz=-4;dz<=4;dz++){
+                    BlockPos pose=target.offset(dx,dy,dz);
+                    if(inEnvelope(worker,anchor,feet(pose))
+                            &&safeWorkPose(level,worker,target,feet(pose),bodyBlocking))candidates.add(pose);
+                }
+        return candidates;
     }
     /** Share failed fractional searches between planning and execution.
      * A fractional miss alone must not suppress an ordinary integer search. */
