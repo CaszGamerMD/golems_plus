@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Validate stable repair ordering and bounded failed frontier search backoff.
+  # Validate exact sticky-piston short-pulse displacement and full HAND recovery.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
@@ -45,11 +45,12 @@ jobs:
           from pathlib import Path
           p=Path('src/gametest/resources/fabric.mod.json')
           d=json.loads(p.read_text())
-          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest','com.caszgamermd.golemsplus.builder.BuilderIgnoredPlantProgressGameTest','com.caszgamermd.golemsplus.builder.BuilderConstructionFrontierGameTest']
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderLayerWindowGameTest','com.caszgamermd.golemsplus.builder.BuilderIgnoredPlantProgressGameTest','com.caszgamermd.golemsplus.builder.BuilderConstructionFrontierGameTest','com.caszgamermd.golemsplus.builder.BuilderValidSkipGameTest']
           p.write_text(json.dumps(d,indent=2)+'\n')
           PY
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-window.log"
           grep -F '[FIVE LAYER WINDOW PASS]' "$RUNNER_TEMP/hand-window.log"
+          grep -F '[STICKY SHORT PULSE AUDIT PASS]' "$RUNNER_TEMP/hand-window.log"
       - name: Isolate full physical construction test
         run: |
           python3 - <<'PY'
