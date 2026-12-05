@@ -102,6 +102,21 @@ public final class BuilderPistonWork {
                         &&level.getBlockState(at).isAir()
                         &&BuilderPlacementState.matches(level.getBlockState(front),desired))
                     return true;
+                // A short pulse can leave a sticky piston's load one
+                // cell forward after the head retracts. Recognize only
+                // the single-block case with an empty original cell,
+                // a matching planned base, and an exact load in an
+                // otherwise unplanned destination. Do not generalize
+                // this to a nearby block or to fluid verification.
+                if(distance==1&&actual.is(Blocks.STICKY_PISTON)
+                        &&!actual.getValue(BlockStateProperties.EXTENDED)
+                        &&!plannedHead&&BuilderPlacementState.matches(first,desired)
+                        &&level.getBlockState(front).isAir()){
+                    BlockPos destination=front.relative(direction);
+                    if(!planned.containsKey(destination)&&level.hasChunkAt(destination)
+                            &&BuilderPlacementState.matches(level.getBlockState(destination),desired))
+                        return true;
+                }
                 if(actual.getValue(BlockStateProperties.EXTENDED)){
                     BlockState head=level.getBlockState(front);
                     if(!head.is(Blocks.PISTON_HEAD)
