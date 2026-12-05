@@ -111,6 +111,7 @@ public final class BuilderBuildService {
     private enum Action { STAGE_MATERIALS, MOVE_TO_WORK, PLACE, COMPLETE }
     static final class WorkerAction {
         int index=-1;
+        final BuilderCrewSchedule.BlockedFrontier blockedFrontier=new BuilderCrewSchedule.BlockedFrontier();
         Action phase=Action.STAGE_MATERIALS;
         long blockedSince=-1;
         long frontierWaitSince=-1;
@@ -1838,6 +1839,10 @@ public final class BuilderBuildService {
                 if(!BuilderCrewSchedule.frontierTurn(level.getGameTime(),
                         planningCrew.indexOf(worker.getUUID()),
                         planningCrew.size()))return;
+                boolean throttle=stalledRoof&&BuilderFlight.creative(worker)&&materialOffers.isEmpty();
+                if(throttle&&!returnAction.blockedFrontier.ready(table.activeOrder(),layer,
+                        table.builderWorkDone(),worker.blockPosition(),selectionTick))return;
+                if(!throttle)returnAction.blockedFrontier.reset();
                 // A stocked same-hover placement is useful immediately,
                 // even after a layer transition or a batch boundary. Only
                 // use the ordinary expensive frontier probe if none exists.
@@ -1871,12 +1876,19 @@ public final class BuilderBuildService {
                     var rescue=roofRescueZone(table,worker.getUUID(),plan.steps(),layer);
                     rescue.removeIf(candidate->reservedForTeammate(table,
                             worker.getUUID(),candidate,selectionTick));
-                    var other=BuilderConstructionPlanner.choose(
-                            level,worker,table,plan.steps(),rescue);
-                    if(other!=null){next=other;zone=rescue;}
+                    // The stalled hat already searched this same shared
+                    // frontier above. Do not launch a second identical
+                    // search in the same work callback.
+                    if(!rescue.equals(zone)){
+                        var other=BuilderConstructionPlanner.choose(
+                                level,worker,table,plan.steps(),rescue);
+                        if(other!=null){next=other;zone=rescue;}
+                    }
                 }
                 if(index<0)index=next==null?-1:table.claimPreferredBuilderZoneStep(
                         worker.getUUID(),zone,plan.steps(),next.index());
+                if(index>=0)returnAction.blockedFrontier.reset();
+                else if(throttle)returnAction.blockedFrontier.failed(selectionTick);
                 if(BuilderTrace.enabled())BuilderTrace.decision(level,worker,
                         index<0?"CLAIM_REJECT":"CLAIM_ACCEPT",
                         index<0?null:new BlockPos(plan.steps().get(index).x(),plan.steps().get(index).y(),plan.steps().get(index).z()),

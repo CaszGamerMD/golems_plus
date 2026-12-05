@@ -66,6 +66,29 @@ class BuilderCrewScheduleTest {
         assertEquals(4,BuilderCrewSchedule.finishingLimit(32,8));
         assertEquals(8,BuilderCrewSchedule.finishingLimit(33,8));
     }
+    @Test void blockedFrontierBackoffIsBoundedAndInvalidatedByRealChanges(){
+        var b=new BuilderCrewSchedule.BlockedFrontier();
+        assertTrue(b.ready("job",21,100,"depot",0));
+        b.failed(0);
+        assertFalse(b.ready("job",21,100,"depot",19));
+        assertTrue(b.ready("job",21,100,"depot",20));
+        b.failed(20);
+        assertFalse(b.ready("job",21,100,"depot",59));
+        assertTrue(b.ready("job",21,100,"depot",60));
+        b.failed(60);
+        assertFalse(b.ready("job",21,100,"depot",139));
+        assertTrue(b.ready("job",21,100,"depot",140));
+        b.failed(140);
+        assertTrue(b.ready("job",21,100,"depot",220));
+        b.failed(220);
+        assertTrue(b.ready("job",21,101,"depot",221));
+        b.failed(221);
+        assertTrue(b.ready("job",21,101,"roof",222));
+        b.failed(222);
+        assertTrue(b.ready("job",22,101,"roof",223));
+        b.failed(223);
+        assertTrue(b.ready("new job",22,101,"roof",224));
+    }
     @Test void fourWorkersGetDistinctStepsAndRetireOutOfOrder(){
         int next0=BuilderCrewSchedule.next(0,6,0,List.of());
         int next1=BuilderCrewSchedule.next(0,6,0,List.of(next0));

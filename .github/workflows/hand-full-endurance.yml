@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Compare small, stocked finishing crews against the long-distance recovery baseline.
+  # Validate stable repair ordering and bounded failed frontier search backoff.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]

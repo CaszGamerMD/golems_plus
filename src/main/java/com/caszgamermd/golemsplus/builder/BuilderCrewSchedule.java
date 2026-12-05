@@ -81,6 +81,27 @@ public final class BuilderCrewSchedule {
         for(var f:ranked)if(f.claimed()||f.eligible()&&result.size()<limit)result.add(f.id());
         return List.copyOf(result);
     }
+    /** Only throttle repeated unsuccessful physical searches. A new job,
+     * frontier, completed block or worker location immediately permits
+     * another probe. Never extend a deadline merely by polling it. */
+    static final class BlockedFrontier {
+        private Object job,location;
+        private int layer=Integer.MIN_VALUE,work,misses;
+        private long next;
+        boolean ready(Object job,int layer,int work,Object location,long now){
+            if(!java.util.Objects.equals(this.job,job)||this.layer!=layer
+                    ||this.work!=work||!java.util.Objects.equals(this.location,location)){
+                this.job=job;this.layer=layer;this.work=work;this.location=location;
+                reset();
+            }
+            return now>=next;
+        }
+        void failed(long now){
+            misses=Math.min(3,misses+1);
+            next=now+(20L<<(misses-1));
+        }
+        void reset(){misses=0;next=Long.MIN_VALUE;}
+    }
     /** Exactly one crew member may start a costly full frontier search in
      * each five-tick work window. Turns rotate; an inaccessible task cannot
      * monopolize planning time at the next layer transition. */
