@@ -1349,7 +1349,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 ||state.contains("rail[")||state.startsWith("minecraft:glow_lichen[")
                 ||state.startsWith("minecraft:hopper[")
                 ||state.contains("pressure_plate[")||state.startsWith("minecraft:lever[")||state.contains("_button[")
-                ||state.startsWith("minecraft:end_rod[");
+                ||state.startsWith("minecraft:end_rod[")||state.startsWith("minecraft:tripwire[");
         if(!leaf)return false;
         boolean other=false;
         for(int i=builderCursor;i<steps.size();i++)if(i!=index&&!builderFinishedSteps.contains(i)&&!lateFluidSteps.contains(i)
@@ -1439,7 +1439,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 ||state.startsWith("minecraft:lever[")||state.contains("_button[")
                 ||state.startsWith("minecraft:end_rod[")
                 ||state.startsWith("minecraft:redstone_wire[")||state.startsWith("minecraft:redstone_torch[")
-                ||state.startsWith("minecraft:redstone_wall_torch[");
+                ||state.startsWith("minecraft:redstone_wall_torch[")||state.startsWith("minecraft:tripwire[");
     }
     /** Audit actual completed cells when the remaining pass stalls. Reopen
      * only missing, washed-out or uncommissioned paid work; never mark a
