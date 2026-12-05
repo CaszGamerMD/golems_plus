@@ -110,6 +110,22 @@ public final class BuilderWaterNeighborhood {
             if(!completed.test(neighbor.cell().index()))return false;
         return true;
     }
+    /** Terminal diagnostics only: name the first missing physical barrier.
+     * Keep all live placement gates unchanged. */
+    String describePhysicalBlocker(Level world,BuilderConstructionPlan.Step step,
+            BuildSite.Rotation rotation,BuildSite.Mirror mirror){
+        if(!releasesWater(step))return "not a water release";
+        for(var neighbor:required(step)){
+            if(!world.hasChunkAt(neighbor.pos()))return "unloaded "+neighbor.pos();
+            BlockState expected=BuilderBlockResolver.expectedState(neighbor.cell().state(),rotation,mirror);
+            if(expected==null)return "unresolved "+neighbor.cell().state()+" at "+neighbor.pos();
+            BlockState actual=world.getBlockState(neighbor.pos());
+            boolean match=BuilderPlacementState.flexibleSoil(expected)
+                    ?BuilderPlacementState.matches(actual,expected):actual.getBlock()==expected.getBlock();
+            if(!match)return "barrier "+neighbor.pos()+" expected="+expected+" actual="+actual;
+        }
+        return "no downstream barrier mismatch";
+    }
     /** Recheck the live block type at the actual write location. A paid
      * wall that was washed out or pushed away is not a physical barrier.
      * Dynamic redstone properties and waterlogging of neighbors are fine. */
