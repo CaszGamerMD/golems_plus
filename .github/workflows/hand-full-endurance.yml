@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Validate paid coral repair queue rotation after sticky-piston displacement recovery.
+  # Validate vanilla persistent leaf placement and full HAND recovery.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
@@ -51,6 +51,7 @@ jobs:
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-window.log"
           grep -F '[FIVE LAYER WINDOW PASS]' "$RUNNER_TEMP/hand-window.log"
           grep -F '[STICKY SHORT PULSE AUDIT PASS]' "$RUNNER_TEMP/hand-window.log"
+          grep -F '[PERSISTENT LEAF PLACEMENT PASS]' "$RUNNER_TEMP/hand-window.log"
       - name: Isolate full physical construction test
         run: |
           python3 - <<'PY'
