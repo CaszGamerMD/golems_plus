@@ -767,14 +767,18 @@ public final class BuilderHandFullGameTest {
                     int waterSamples=0;
                     for(int i=0;i<finalPlan.steps().size();i++){
                         var step=finalPlan.steps().get(i);
-                        if(step.ignorePlant()||!("minecraft:water".equals(step.encodedState())
-                                ||step.encodedState().startsWith("minecraft:water[")&&step.encodedState().contains("level=0")))continue;
+                        boolean bubble=BuilderWaterPass.isBubbleColumn(step.encodedState());
+                        boolean source="minecraft:water".equals(step.encodedState())
+                                ||step.encodedState().startsWith("minecraft:water[")&&step.encodedState().contains("level=0");
+                        if(step.ignorePlant()||!bubble&&!source)continue;
                         var at=new BlockPos(step.x(),step.y(),step.z());
                         var live=level.getBlockState(at);
-                        if(live.is(Blocks.WATER))continue;
+                        // Falling or horizontal water is not a completed source.
+                        if((live.is(Blocks.WATER)||live.is(Blocks.BUBBLE_COLUMN))
+                                &&live.getFluidState().isSource())continue;
                         boolean ledgerReady=table.builderWaterNeighborsReady(finalPlan.steps(),step);
                         boolean physicalReady=table.builderWaterNeighborsPresent(finalPlan.steps(),step);
-                        String key="layer="+(57+at.getY()-origin.getY())+" ledgerReady="+ledgerReady
+                        String key="layer="+(57+at.getY()-origin.getY())+" kind="+(bubble?"bubble":"source")+" ledgerReady="+ledgerReady
                                 +" physicalReady="+physicalReady+" finished="+table.builderStepFinished(i);
                         waterReasons.merge(key,1,Integer::sum);
                         String reason=waterAudit.describePhysicalBlocker(level,step,site.rotation(),site.mirror());
@@ -783,7 +787,7 @@ public final class BuilderHandFullGameTest {
                         String classification=detail>=0?reason.substring(detail+1):
                                 reason.startsWith("unloaded ")?"unloaded barrier":
                                 reason.startsWith("unresolved ")?"unresolved barrier":reason;
-                        waterBarrierTypes.merge(classification,1,Integer::sum);
+                        waterBarrierTypes.merge((bubble?"bubble: ":"source: ")+classification,1,Integer::sum);
                         if(waterSamples++<120)System.out.println("[HAND WATER BLOCKER] index="+i+" pos="+at+" "+key
                                 +" actual="+live+" reason="+reason);
                     }
