@@ -16,6 +16,15 @@ class BuilderAccessRetryTest {
         assertTrue(retry.waiting("same target and feet",199));
         assertFalse(retry.waiting("same target and feet",200));
     }
+    @Test void failedIntegerSearchDoesNotSuppressOtherAccessModes(){
+        var retry=new BuilderAccessRetry<String>(2048,100);
+        retry.failed("same feet:INTEGER",0);
+        assertTrue(retry.waiting("same feet:INTEGER",1));
+        assertFalse(retry.waiting("same feet:FRACTIONAL",1));
+        assertFalse(retry.waiting("same feet:CONFINED",1));
+        assertFalse(retry.waiting("same feet:INTEGER",100));
+        assertEquals("hits=1 misses=3 evictions=0 entries=0",retry.stats());
+    }
     @Test void independentPosesAndBoundedEntries(){
         var retry=new BuilderAccessRetry<String>(2,100);
         retry.failed("target from A",0);

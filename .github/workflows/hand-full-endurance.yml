@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Rebaseline full HAND after validated dead-coral recovery (bdf05a7).
+  # Compare flight access caching and cheap pose rejection against the coral recovery baseline.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           if test -f "$RUNNER_TEMP/hand-full.log"; then
-            grep -E '\[HAND (FULL IMPORT|FULL START|FULL PROGRESS|FULL RESULT|ACTIVE FRONTIER|FULL WORKER|FULL MISSING SUMMARY|MISSING PISTON SUMMARY|WATER BLOCKER SUMMARY|WATER BARRIER TYPES)\]' "$RUNNER_TEMP/hand-full.log" | tail -n 30 >> "$GITHUB_STEP_SUMMARY" || true
+            grep -E '\[HAND (FULL IMPORT|FULL START|FULL PROGRESS|FULL RESULT|ACTIVE FRONTIER|FULL WORKER|FULL MISSING SUMMARY|MISSING PISTON SUMMARY|WATER BLOCKER SUMMARY|WATER BARRIER TYPES|FLIGHT CACHE)\]' "$RUNNER_TEMP/hand-full.log" | tail -n 30 >> "$GITHUB_STEP_SUMMARY" || true
           else
             echo "No physical HAND log was produced." >> "$GITHUB_STEP_SUMMARY"
           fi

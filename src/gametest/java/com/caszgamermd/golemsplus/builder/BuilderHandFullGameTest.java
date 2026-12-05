@@ -789,6 +789,7 @@ public final class BuilderHandFullGameTest {
                     }
                     System.out.println("[HAND WATER BLOCKER SUMMARY] "+waterReasons);
                     System.out.println("[HAND WATER BARRIER TYPES] "+waterBarrierTypes);
+                    System.out.println("[HAND FLIGHT CACHE] "+BuilderFlight.accessRetryStats(level));
                     for(var worker:crew)System.out.println("[HAND FULL WORKER] "+worker.blockPosition()+" "+BuilderBuildService.debugStatus(level,worker));
                     if(outcome.equals("PASS"))h.succeed();else h.fail("Full HAND "+outcome+" "+correct+"/"+expected.size());
                 }

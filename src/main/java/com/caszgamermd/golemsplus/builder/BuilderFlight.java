@@ -31,7 +31,7 @@ public final class BuilderFlight {
     private static final Map<BuilderGolem,Map<FailedSegment,Long>> failedCreativeRoutes=new WeakHashMap<>();
     // Whole-search negative memo: stationary hats at the same depot
     // share failures, not authorization to enter or place a block.
-    private enum AccessKind { ORDINARY, FRACTIONAL, CONFINED }
+    private enum AccessKind { ORDINARY, INTEGER, FRACTIONAL, CONFINED }
     private record AccessKey(BlockPos target,BlockPos footing,Vec3 feet,float width,float height,
             boolean bodyBlocking,AccessKind kind){}
     private static final Map<ServerLevel,BuilderAccessRetry<AccessKey>> failedAccess=new WeakHashMap<>();
@@ -45,8 +45,10 @@ public final class BuilderFlight {
     private static final double[] FRACTIONAL_HEIGHTS={0,.5,.25,.75};
     private static final double[] CONFINED_HEIGHTS={0,.25,.5,.75};
     private static BuilderAccessRetry<AccessKey> accessRetry(ServerLevel level){
-        return failedAccess.computeIfAbsent(level,k->new BuilderAccessRetry<>(512,100));
+        return failedAccess.computeIfAbsent(level,k->new BuilderAccessRetry<>(2048,100));
     }
+
+    static String accessRetryStats(ServerLevel level){return accessRetry(level).stats();}
 
     private static final class Flight {
         List<Vec3> path = List.of();
@@ -1134,20 +1136,22 @@ public final class BuilderFlight {
     }
     public static boolean safeWorkPose(ServerLevel level, BuilderGolem worker,
             BlockPos target, Vec3 position,boolean bodyBlocking) {
-        if (position.distanceToSqr(Vec3.atCenterOf(target)) > 25 || !clear(level, worker, position))
-            return false;
-        // Never choose a stationary working pose inside a live piston
-        // extension lane. Adjacent machinery itself is still buildable.
-        if(creative(worker)&&BuilderPistonEscape.inLane(level,worker,position))return false;
-        // Waterlogging and collision-free circuit placement do not create
-        // a solid cube around the worker. Still require a real clear body,
-        // reach and an actual adjacent cell, never work from inside target.
-        if(!bodyBlocking)return !BlockPos.containing(position).equals(target);
+        if (position.distanceToSqr(Vec3.atCenterOf(target)) > 25)return false;
+        boolean unrestricted=creative(worker);
+        // Cheap geometric rejection before querying chunks, fluid or collision shapes.
+        // The same live clearance, piston-lane and escape checks still apply.
+        if(!bodyBlocking){
+            if(BlockPos.containing(position).equals(target))return false;
+            return clear(level,worker,position)
+                    &&(!unrestricted||!BuilderPistonEscape.inLane(level,worker,position));
+        }
         double dx = Math.max(0, Math.max(target.getX() - position.x, position.x - target.getX() - 1));
         double dz = Math.max(0, Math.max(target.getZ() - position.z, position.z - target.getZ() - 1));
-        if (!creative(worker) && dx * dx + dz * dz < .8 * .8) return false;
+        if (!unrestricted && dx * dx + dz * dz < .8 * .8) return false;
         AABB future = new AABB(target).inflate(.10);
         if (body(worker, position).intersects(future)) return false;
+        if(!clear(level,worker,position)
+                ||unrestricted&&BuilderPistonEscape.inLane(level,worker,position))return false;
         for (Direction direction : Direction.values()) {
             Vec3 escape = position.add(direction.getStepX() * .3,
                     direction.getStepY() * .3, direction.getStepZ() * .3);
@@ -1165,20 +1169,30 @@ public final class BuilderFlight {
                 && safeWorkPose(level, worker, target, feet(worker.blockPosition()),bodyBlocking)
                 && sweep(level, worker, worker.position(), feet(worker.blockPosition())))
             return worker.blockPosition();
+        boolean unrestricted=creative(worker);
+        long now=level.getGameTime();
+        // Planning and execution both call this method. Cache only a failed
+        // integer search, separately from fractional and confined alternatives.
+        var memo=unrestricted?accessRetry(level):null;
+        var key=unrestricted?accessKey(worker,target,null,bodyBlocking,AccessKind.INTEGER):null;
+        if(memo!=null&&memo.waiting(key,now))return null;
         var candidates = new ArrayList<BlockPos>();
-        for (int dy = creative(worker)?-4:-2; dy <= (creative(worker)?4:1); dy++)
+        for (int dy = unrestricted?-4:-2; dy <= (unrestricted?4:1); dy++)
             for (int dx = -4; dx <= 4; dx++)
                 for (int dz = -4; dz <= 4; dz++) {
                     BlockPos pose = target.offset(dx, dy, dz);
                     if (inEnvelope(worker, origin(worker), feet(pose))
                             && safeWorkPose(level, worker, target, feet(pose),bodyBlocking)) candidates.add(pose);
                 }
-        if(creative(worker)){
+        BlockPos found=null;
+        if(unrestricted){
             var upper=candidates.stream().filter(p->p.getY()>=target.getY()).toList();
-            BlockPos above=select(level,worker,upper);
-            if(above!=null)return above;
+            if(!upper.isEmpty()&&upper.size()!=candidates.size())
+                found=select(level,worker,upper);
         }
-        return select(level, worker, candidates);
+        if(found==null)found=select(level,worker,candidates);
+        if(found==null&&memo!=null)memo.failed(key,now);
+        return found;
     }
     /** Share failed fractional searches between planning and execution.
      * A fractional miss alone must not suppress an ordinary integer search. */
