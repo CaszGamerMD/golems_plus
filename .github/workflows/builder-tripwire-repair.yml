@@ -1,0 +1,45 @@
+name: Builder tripwire final-repair regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/builder-tripwire-repair.yml'
+      - 'src/main/java/com/caszgamermd/golemsplus/world/WorkerStationBlockEntity.java'
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderConstructionFrontierGameTest.java'
+permissions:
+  contents: read
+jobs:
+  frontier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Isolate frontier GameTests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderConstructionFrontierGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+      - name: Verify deferred tripwire and physical frontier
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/tripwire-repair.log"
+          grep -F '[TRIPWIRE DEFER PASS]' "$RUNNER_TEMP/tripwire-repair.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tripwire-repair-log
+          path: ${{ runner.temp }}/tripwire-repair.log
