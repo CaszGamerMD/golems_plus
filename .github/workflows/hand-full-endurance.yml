@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Validate vanilla persistent leaf placement and full HAND recovery.
+  # Validate optimized flight, confined redstone repairs and full water-source diagnostics.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
