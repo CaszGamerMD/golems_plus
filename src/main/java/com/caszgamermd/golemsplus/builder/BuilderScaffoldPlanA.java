@@ -172,7 +172,8 @@ public final class BuilderScaffoldPlanA {
                 &&worker.distanceToSqr(target.getX()+.5,
                         target.getY()+.5,target.getZ()+.5)<=BuilderConstructionPlanner.REACH_SQUARED
                 &&onOwnedScaffoldTop(level,worker,table,
-                        j.bridge(j.bridgeSpan));
+                        j.bridge(j.bridgeSpan))
+                &&BuilderConstructionPlanner.lineOfSightFrom(level,worker,worker.getEyePosition(),target);
     }
     /** Non-mutating frontier proof: a reachable paid bridge position
      * with reserved return route exists; actual work validates it again.
@@ -429,6 +430,10 @@ public final class BuilderScaffoldPlanA {
                             workGoals,reserved);
                     if(bridge==null)continue;
                 }else continue;
+                // A reachable bridge is not a valid work approach if a wall
+                // or ceiling blocks its final placement ray.
+                if(workPose&&(bridge.isEmpty()||!BuilderConstructionPlanner.lineOfSight(
+                        level,worker,bridge.getLast().above(),target)))continue;
                 BlockPos exit=BuilderScaffolding.safeGroundExit(
                         level,worker,base,reserved);
                 if(exit==null)continue;
