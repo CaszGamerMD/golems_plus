@@ -148,6 +148,12 @@ public final class BuilderAnchorSchedule {
         return state.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock
                 ||state.is(Blocks.LEVER);
     }
+    /** Paid redstone components recovered after the enclosing build is
+     * finished may require a fractional approach through a narrow gap. */
+    static boolean confinedRedstoneRepair(BlockState state){
+        return state.is(Blocks.REDSTONE_WALL_TORCH)||state.is(Blocks.REDSTONE_TORCH)
+                ||state.is(Blocks.REPEATER)||state.is(Blocks.COMPARATOR);
+    }
     static Direction controlSupport(BlockState state){
         if(!attachedControl(state))return null;
         String face=state.getValues().filter(v->v.property().getName().equals("face"))
