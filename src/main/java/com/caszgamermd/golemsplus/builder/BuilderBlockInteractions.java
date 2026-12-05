@@ -113,6 +113,11 @@ public final class BuilderBlockInteractions {
     public static BlockState placementState(BlockState desired){
         String id=BuiltInRegistries.BLOCK.getKey(desired.getBlock()).getPath();
         BlockState neutral=desired;
+        // A real leaf item placed by a player is persistent. Builders
+        // must not recreate a natural tree's decaying state: the trunk
+        // can be unfinished, absent, or too far away in a decorative build.
+        // Preserve the species and waterlogging; only prevent leaf decay.
+        if(id.endsWith("_leaves"))neutral=set(neutral,"persistent","true");
         // Live redstone energy is NOT a property a Builder can choose by
         // holding a powered item. Start with an unpowered wire/rail/device
         // and let real placed neighbors propagate signals afterward.
