@@ -49,6 +49,38 @@ public final class BuilderWaterFinishGameTest {
     }
 
     @GameTest(maxTicks=60,skyAccess=true)
+    public void deadFullCoralContainsWaterButRequiresWetPaidRepair(GameTestHelper h){
+        var level=h.getLevel();
+        var source=h.absolutePos(new BlockPos(4,3,4));
+        var coral=source.east();
+        var steps=java.util.List.of(
+                new BuilderConstructionPlan.Step(coral.getX(),coral.getY(),coral.getZ(),
+                    "minecraft:tube_coral_block","minecraft:tube_coral_block"),
+                new BuilderConstructionPlan.Step(source.getX(),source.getY(),source.getZ(),
+                    "minecraft:water[level=0]",BuilderWaterPass.WATER_BUCKET));
+        var gate=new BuilderWaterNeighborhood(steps);
+        var living=Blocks.TUBE_CORAL_BLOCK.defaultBlockState();
+        var dead=Blocks.DEAD_TUBE_CORAL_BLOCK.defaultBlockState();
+        level.setBlock(coral,Blocks.DEAD_BRAIN_CORAL_BLOCK.defaultBlockState(),3);
+        if(gate.physicallyReady(level,steps.get(1),BuildSite.Rotation.NONE,BuildSite.Mirror.NONE)){
+            h.fail("Wrong dead coral variant counted as a planned barrier");return;
+        }
+        level.setBlock(coral,dead,3);
+        if(!gate.physicallyReady(level,steps.get(1),BuildSite.Rotation.NONE,BuildSite.Mirror.NONE)
+                ||gate.ready(1,i->false)
+                ||BuilderPlacementState.matches(dead,living)
+                ||BuilderWaterPass.canRestoreLivingCoralBlock(level,coral,dead,living)){
+            h.fail("Dead full coral must contain water without being complete or repairable while dry");return;
+        }
+        level.setBlock(source,Blocks.WATER.defaultBlockState(),3);
+        if(!BuilderWaterPass.canRestoreLivingCoralBlock(level,coral,dead,living)){
+            h.fail("Adjacent real water did not enable paid coral repair");return;
+        }
+        System.out.println("[CORAL REPAIR PASS] exact solid barrier, wet-only repair, no completion exception");
+        h.succeed();
+    }
+
+    @GameTest(maxTicks=60,skyAccess=true)
     public void bubbleColumnPreservesSeparatePaidBaseAndNaturalFlow(GameTestHelper h){
         var level=h.getLevel();
         BlockPos column=h.absolutePos(new BlockPos(4,3,4));

@@ -121,7 +121,8 @@ public final class BuilderWaterNeighborhood {
             if(expected==null)return "unresolved "+neighbor.cell().state()+" at "+neighbor.pos();
             BlockState actual=world.getBlockState(neighbor.pos());
             boolean match=BuilderPlacementState.flexibleSoil(expected)
-                    ?BuilderPlacementState.matches(actual,expected):actual.getBlock()==expected.getBlock();
+                    ?BuilderPlacementState.matches(actual,expected):actual.getBlock()==expected.getBlock()
+                        ||releasesPlainWater(step)&&BuilderWaterPass.deadCoralBlockMatches(actual,expected);
             if(!match)return "barrier "+neighbor.pos()+" expected="+expected+" actual="+actual;
         }
         return "no downstream barrier mismatch";
@@ -139,7 +140,8 @@ public final class BuilderWaterNeighborhood {
             BlockState actual=world.getBlockState(neighbor.pos());
             if(BuilderPlacementState.flexibleSoil(expected)){
                 if(!BuilderPlacementState.matches(actual,expected))return false;
-            }else if(actual.getBlock()!=expected.getBlock())return false;
+            }else if(actual.getBlock()!=expected.getBlock()
+                    &&!(releasesPlainWater(step)&&BuilderWaterPass.deadCoralBlockMatches(actual,expected)))return false;
         }
         if(BuilderWaterPass.isWaterlogPass(step.encodedState())){
             var host=BuilderBlockResolver.expectedState(BuilderWaterPass.dryState(

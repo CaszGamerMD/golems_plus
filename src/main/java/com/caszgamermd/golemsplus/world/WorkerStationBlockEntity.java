@@ -1492,7 +1492,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
                     ||desired.state().is(net.minecraft.world.level.block.Blocks.STICKY_PISTON))
                     &&(actual.is(net.minecraft.world.level.block.Blocks.PISTON)
                     ||actual.is(net.minecraft.world.level.block.Blocks.STICKY_PISTON));
-            if(missing||manual||dryHost||rail||bubble||piston)reopen.add(i);
+            boolean deadCoral=com.caszgamermd.golemsplus.builder.BuilderWaterPass.canRestoreLivingCoralBlock(
+                    server,at,actual,desired.state());
+            if(missing||manual||dryHost||rail||bubble||piston||deadCoral)reopen.add(i);
         }
         if(reopen.isEmpty())return false;
         // Waterlogging must be revisited whenever its dry host was lost.

@@ -14,6 +14,26 @@ public final class BuilderWaterPass {
     public static final String WATER_BUCKET="golems_plus:infinite_water_bucket";
     private BuilderWaterPass(){}
 
+    /** Only the exact dead variant of a full living coral block qualifies.
+     * Fans and plants have different support/fluid semantics. */
+    public static boolean deadCoralBlockMatches(BlockState actual,BlockState desired){
+        return (desired.is(Blocks.TUBE_CORAL_BLOCK)&&actual.is(Blocks.DEAD_TUBE_CORAL_BLOCK))
+                ||(desired.is(Blocks.BRAIN_CORAL_BLOCK)&&actual.is(Blocks.DEAD_BRAIN_CORAL_BLOCK))
+                ||(desired.is(Blocks.BUBBLE_CORAL_BLOCK)&&actual.is(Blocks.DEAD_BUBBLE_CORAL_BLOCK))
+                ||(desired.is(Blocks.FIRE_CORAL_BLOCK)&&actual.is(Blocks.DEAD_FIRE_CORAL_BLOCK))
+                ||(desired.is(Blocks.HORN_CORAL_BLOCK)&&actual.is(Blocks.DEAD_HORN_CORAL_BLOCK));
+    }
+    /** Restore a previously paid full coral block only with real adjacent water. */
+    public static boolean canRestoreLivingCoralBlock(Level level,BlockPos pos,BlockState actual,BlockState desired){
+        if(!deadCoralBlockMatches(actual,desired))return false;
+        for(var side:net.minecraft.core.Direction.values()){
+            BlockPos adjacent=pos.relative(side);
+            if(level.hasChunkAt(adjacent)&&level.getFluidState(adjacent).is(net.minecraft.tags.FluidTags.WATER))
+                return true;
+        }
+        return false;
+    }
+
     public static boolean isWaterlogged(String encoded){
         if(encoded==null)return false;
         // Canonical palette strings contain a comma-delimited property list.

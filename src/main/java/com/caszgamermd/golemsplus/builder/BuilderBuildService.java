@@ -2256,13 +2256,22 @@ public final class BuilderBuildService {
             var plannedAt=BuilderConstructionPlanner.schematicStates(plan.steps(),
                     BuildSite.Rotation.values()[table.builderRotation()/90],
                     BuildSite.Mirror.values()[table.builderMirror()]).get(pos);
+            // A paid coral block that died remains a solid water barrier.
+            // Restore it atomically only after real water reaches its side.
+            boolean repairingDeadCoral=table.builderRepairingPaidStep(index)
+                    &&plannedAt!=null&&plannedAt.getBlock()==state.state().getBlock()
+                    &&BuilderWaterPass.deadCoralBlockMatches(existing,state.state());
+            if(repairingDeadCoral&&!BuilderWaterPass.canRestoreLivingCoralBlock(level,pos,existing,state.state())){
+                table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
+                table.setProblem("Dead coral repair waiting for adjacent water at "+pos);return;
+            }
             boolean plannedWaterRepair=!waterlog&&plannedAt!=null
                     &&plannedAt.getBlock()==state.state().getBlock()
                     &&BuilderFluidObstruction.plannedWaterRepair(existing,state.state());
             boolean displacingFlow=!waterlog&&(!repairingBubbleBase
                     &&BuilderFluidObstruction.displaceable(existing,state.state())||plannedWaterRepair);
             if(displacingFlow&&(table.isTrackedScaffold(pos)||level.getBlockEntity(pos)!=null))displacingFlow=false;
-            if(!existing.isAir()&&!waterlog&&!reShapeRail&&!displacingFlow
+            if(!existing.isAir()&&!waterlog&&!reShapeRail&&!displacingFlow&&!repairingDeadCoral
                     &&!interactionCorrection&&!repairPartner&&!repairingBubbleBase
                     &&!(bubble&&(existing.is(net.minecraft.world.level.block.Blocks.WATER)
                             ||existing.is(net.minecraft.world.level.block.Blocks.BUBBLE_COLUMN)))){
@@ -3028,6 +3037,10 @@ public final class BuilderBuildService {
                 table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());
                 table.setProblem("Water waiting for physical adjacent blocks at "+pos);
                 return;
+            }
+            if(repairingDeadCoral&&!BuilderWaterPass.canRestoreLivingCoralBlock(
+                    level,pos,level.getBlockState(pos),state.state())){
+                table.waitForBuilderSupport(worker.getUUID(),index,level.getGameTime());return;
             }
             BuilderSupplyInventory.Receipt payment=freeHalf||reusableFluid?null:
                     BuilderSupplyInventory.consume(worker,state.item());
