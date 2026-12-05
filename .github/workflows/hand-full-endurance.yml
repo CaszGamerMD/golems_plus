@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Validate exact sticky-piston short-pulse displacement and full HAND recovery.
+  # Validate paid coral repair queue rotation after sticky-piston displacement recovery.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
