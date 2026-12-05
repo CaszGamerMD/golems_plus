@@ -6,6 +6,45 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class BuilderValidSkipGameTest {
+    /** Model the exact final geometry of a sticky-piston short pulse.
+     * This tests the audit classifier, not the timing of vanilla pistons. */
+    @GameTest(maxTicks=20,skyAccess=true)
+    public void shortPulseRequiresExactUnplannedLoad(GameTestHelper h){
+        var level=h.getLevel();
+        var base=h.absolutePos(new net.minecraft.core.BlockPos(2,2,2));
+        var direction=net.minecraft.core.Direction.EAST;
+        var source=base.relative(direction);
+        var destination=source.relative(direction);
+        var piston=Blocks.STICKY_PISTON.defaultBlockState()
+                .setValue(BlockStateProperties.FACING,direction);
+        var load=Blocks.SOUL_SAND.defaultBlockState();
+        var plan=new java.util.HashMap<net.minecraft.core.BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        plan.put(base,piston);
+        plan.put(source,load);
+        level.setBlock(base,piston,3);
+        level.setBlock(source,Blocks.AIR.defaultBlockState(),3);
+        level.setBlock(destination,load,3);
+        if(!BuilderPistonWork.displacementMatches(level,source,load,plan)){
+            h.fail("Exact short-pulse sticky-piston load must satisfy paid audit");return;
+        }
+        plan.put(destination,load);
+        if(BuilderPistonWork.displacementMatches(level,source,load,plan)){
+            h.fail("A separately planned neighboring copy is not displacement evidence");return;
+        }
+        plan.remove(destination);
+        level.setBlock(destination,Blocks.STONE.defaultBlockState(),3);
+        if(BuilderPistonWork.displacementMatches(level,source,load,plan)){
+            h.fail("A wrong block must not satisfy a missing paid load");return;
+        }
+        level.setBlock(destination,load,3);
+        level.setBlock(base,piston.setValue(BlockStateProperties.FACING,direction.getOpposite()),3);
+        if(BuilderPistonWork.displacementMatches(level,source,load,plan)){
+            h.fail("A mismatched piston orientation must not authorize displacement");return;
+        }
+        System.out.println("[STICKY SHORT PULSE AUDIT PASS]");
+        h.succeed();
+    }
+
     @GameTest(maxTicks=100)
     public void validExceptionsAreNarrow(GameTestHelper h){
         var air=Blocks.AIR.defaultBlockState();
