@@ -59,7 +59,21 @@ public final class BuilderAnchorSchedule {
     }
     public static int[] withLateOrder(Plan graph,List<BuilderConstructionPlan.Step> steps,Set<Integer> late){
         if(late.isEmpty())return graph.order();
-        return Arrays.stream(graph.order()).boxed().sorted(Comparator.comparingInt(i->BuilderDeferredState.verification(steps.get(i).encodedState())?2:late.contains(i)?1:0)).mapToInt(Integer::intValue).toArray();
+        // Stable three-way partition: ordinary placements, deferred paid
+        // placements, then physics verification. Preserve graph order
+        // within each class without boxing indices or sorting the entire
+        // schematic after every late repair.
+        int[] order=graph.order(),result=new int[order.length];
+        byte[] ranks=new byte[order.length];
+        int[] counts=new int[3];
+        for(int j=0;j<order.length;j++){
+            int i=order[j];
+            byte rank=(byte)(BuilderDeferredState.verification(steps.get(i).encodedState())?2:late.contains(i)?1:0);
+            ranks[j]=rank;counts[rank]++;
+        }
+        int[] next={0,counts[0],counts[0]+counts[1]};
+        for(int j=0;j<order.length;j++)result[next[ranks[j]]++]=order[j];
+        return result;
     }
     private static final class Probe implements InvocationHandler {
         final LevelReader world,view;
