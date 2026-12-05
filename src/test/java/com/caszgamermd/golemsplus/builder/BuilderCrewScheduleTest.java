@@ -50,6 +50,22 @@ class BuilderCrewScheduleTest {
                 new int[]{0,0,0,0,0,0,0,0},1,1).size());
     }
 
+    @Test void smallFinishingCrewsPreferStockAndRetainClaims(){
+        var a=new java.util.UUID(0,1);var b=new java.util.UUID(0,2);
+        var c=new java.util.UUID(0,3);
+        var candidates=List.of(
+            new BuilderCrewSchedule.Finisher(a,false,true,false,false,1),
+            new BuilderCrewSchedule.Finisher(b,false,true,true,true,25),
+            new BuilderCrewSchedule.Finisher(c,false,true,true,false,100));
+        assertEquals(List.of(b),BuilderCrewSchedule.finishers(candidates,1,false));
+        assertEquals(List.of(c),BuilderCrewSchedule.finishers(candidates,1,true));
+        var claimed=List.of(new BuilderCrewSchedule.Finisher(a,true,false,false,false,999),candidates.get(1));
+        assertEquals(List.of(a),BuilderCrewSchedule.finishers(claimed,1,true));
+        assertEquals(1,BuilderCrewSchedule.finishingLimit(1,8));
+        assertEquals(2,BuilderCrewSchedule.finishingLimit(8,8));
+        assertEquals(4,BuilderCrewSchedule.finishingLimit(32,8));
+        assertEquals(8,BuilderCrewSchedule.finishingLimit(33,8));
+    }
     @Test void fourWorkersGetDistinctStepsAndRetireOutOfOrder(){
         int next0=BuilderCrewSchedule.next(0,6,0,List.of());
         int next1=BuilderCrewSchedule.next(0,6,0,List.of(next0));

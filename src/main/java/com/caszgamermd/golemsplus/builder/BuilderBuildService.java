@@ -527,6 +527,55 @@ public final class BuilderBuildService {
         }
         return level.getGameTime()-progress.lastChange>=120;
     }
+    private record FinishingRoster(UUID job,int layer,int work,long until,List<UUID> crew){}
+    private static final Map<WorkerStationBlockEntity,FinishingRoster> finishingRosters=new WeakHashMap<>();
+    /** Reuse a shared, stable small roster for stalled flying frontiers.
+     * Only rank real active-phase work, never authorize placement here. */
+    private static List<UUID> finishingStaff(ServerLevel level,WorkerStationBlockEntity table,
+            List<BuilderConstructionPlan.Step> steps,int layer,List<UUID> roster){
+        long now=level.getGameTime();
+        int work=table.builderWorkDone();
+        var old=finishingRosters.get(table);
+        boolean same=old!=null&&java.util.Objects.equals(old.job(),table.activeOrder())
+                &&old.layer()==layer;
+        if(same&&old.work()==work&&now<old.until())return old.crew();
+        var pending=new java.util.ArrayList<Integer>();
+        for(int idx:table.builderLayerIndices(steps,layer)){
+            if(!table.builderStepInActivePhase(steps,idx)||table.builderStepFinished(idx))continue;
+            pending.add(idx);
+            if(pending.size()>32){
+                finishingRosters.remove(table);
+                return roster;
+            }
+        }
+        if(pending.isEmpty())return roster;
+        var candidates=new java.util.ArrayList<BuilderCrewSchedule.Finisher>();
+        for(UUID id:roster){
+            if(!(level.getEntity(id) instanceof BuilderGolem hat)||!hat.isAlive()
+                    ||!BuilderFlight.creative(hat))continue;
+            boolean claimed=table.claimedStep(id)>=0;
+            boolean eligible=false,stocked=false;
+            double near=Double.POSITIVE_INFINITY,stockedNear=Double.POSITIVE_INFINITY;
+            for(int idx:pending){
+                if(reservedForTeammate(table,id,idx,now)||table.builderStepClaimedByOther(id,idx))continue;
+                var step=steps.get(idx);
+                eligible=true;
+                double distance=hat.distanceToSqr(step.x()+.5,step.y()+.5,step.z()+.5);
+                near=Math.min(near,distance);
+                var item=BuilderMaterialNetwork.required(step);
+                if(item==null||hat.carriedCount(item)>0){stocked=true;stockedNear=Math.min(stockedNear,distance);}
+            }
+            candidates.add(new BuilderCrewSchedule.Finisher(id,claimed,eligible,stocked,
+                    same&&old.crew().contains(id),stocked?stockedNear:near));
+        }
+        boolean rotate=same&&old.work()==work&&now>=old.until();
+        var selected=BuilderCrewSchedule.finishers(candidates,pending.size(),rotate);
+        if(selected.isEmpty())selected=roster; // no material-reservation deadlock
+        finishingRosters.put(table,new FinishingRoster(table.activeOrder(),layer,work,now+1200,selected));
+        System.out.println("[FINISHING CREW] layer="+layer+" pending="+pending.size()
+                +" active="+selected.size()+"/"+roster.size()+" rotate="+rotate);
+        return selected;
+    }
     /** Only workers with NO unfinished task in their zone on the active Y assist: they
      * never abandon an assigned cell or break the global height gate.
      * A worker whose own next assignments are on Y+1 can safely help a
@@ -1412,7 +1461,13 @@ public final class BuilderBuildService {
         if(table.activeOrder()!=null&&table.phase()!=WorkerPhase.COMPLETE){
             WorkerAction returning=workerActions.get(worker);
             if(returning!=null&&returning.returningToSite){
-                if(BuilderFlight.creative(worker)&&roofNeedsHelp(level,table)){
+                var rescuePlan=finishingRosters.get(table);
+                boolean selected=rescuePlan==null
+                        ||!java.util.Objects.equals(rescuePlan.job(),table.activeOrder())
+                        ||rescuePlan.work()!=table.builderWorkDone()
+                        ||level.getGameTime()>=rescuePlan.until()
+                        ||rescuePlan.crew().contains(worker.getUUID());
+                if(BuilderFlight.creative(worker)&&roofNeedsHelp(level,table)&&selected){
                     returning.returningToSite=false;
                 }else{
                 boolean arrived=parkAtOnSite(level,worker,table);
@@ -1647,7 +1702,7 @@ public final class BuilderBuildService {
             // safely rather than discarding its paid materials mid-step.
             boolean hatRescue=BuilderFlight.creative(worker)&&roofNeedsHelp(level,table);
             if(hatRescue){
-                layerStaff=assigned.roster();
+                layerStaff=finishingStaff(level,table,plan.steps(),layer,assigned.roster());
             }
             if(!layerStaff.contains(worker.getUUID())&&currentClaim<0
                     &&materialOffers.isEmpty()&&!worker.hasSupplyBox()){
@@ -1844,6 +1899,7 @@ public final class BuilderBuildService {
                 // at OnSite. The shared Y gate still holds, but idle crew
                 // no longer crowds the structure or freezes beside a stuck
                 // teammate. Roof assistance can reassign them from depot.
+                if(hatRescue&&layerStaff.contains(worker.getUUID()))return;
                 if(ownLayerClear){
                     boolean parked=parkAtOnSite(level,worker,table);
                     returnAction.returningToSite=!parked;

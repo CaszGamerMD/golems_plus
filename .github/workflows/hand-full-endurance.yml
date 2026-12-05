@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Retest the optimized full HAND with bounded stocked-worker long-distance claim recovery.
+  # Compare small, stocked finishing crews against the long-distance recovery baseline.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]

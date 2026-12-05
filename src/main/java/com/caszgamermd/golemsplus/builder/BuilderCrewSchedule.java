@@ -61,6 +61,26 @@ public final class BuilderCrewSchedule {
         for(int i=0;i<limit;i++)chosen.add(roster.get(ranked.get(i)));
         return List.copyOf(chosen);
     }
+    /** Finish small frontiers without recruiting every idle worker.
+     * Existing claims always survive the staffing decision. */
+    static int finishingLimit(int pending,int crew){
+        if(pending<=0||crew<=0)return 0;
+        return Math.min(crew,pending==1?1:pending<=8?2:pending<=32?4:crew);
+    }
+    record Finisher(UUID id,boolean claimed,boolean eligible,boolean stocked,
+            boolean previous,double distance){}
+    static List<UUID> finishers(List<Finisher> candidates,int pending,boolean rotate){
+        int limit=finishingLimit(pending,candidates.size());
+        var ranked=new ArrayList<>(candidates);
+        ranked.sort(java.util.Comparator.comparing(Finisher::claimed).reversed()
+                .thenComparing(f->!f.eligible())
+                .thenComparing(f->rotate&&f.previous())
+                .thenComparing(f->!f.stocked())
+                .thenComparingDouble(Finisher::distance));
+        var result=new ArrayList<UUID>();
+        for(var f:ranked)if(f.claimed()||f.eligible()&&result.size()<limit)result.add(f.id());
+        return List.copyOf(result);
+    }
     /** Exactly one crew member may start a costly full frontier search in
      * each five-tick work window. Turns rotate; an inaccessible task cannot
      * monopolize planning time at the next layer transition. */
