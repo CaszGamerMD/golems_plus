@@ -779,7 +779,8 @@ public final class BuilderConstructionPlanner {
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.END_ROD)
-                                ||BuilderAnchorSchedule.attachedControl(state.state()))
+                                ||BuilderAnchorSchedule.attachedControl(state.state())
+                                ||table.builderRepairingPaidStep(idx)&&BuilderAnchorSchedule.confinedRedstoneRepair(state.state()))
                             &&BuilderFlight.canAccessRailWork(world,worker,target,bodyBlocking)
                         ||!creative&&pending.size()<=24&&BuilderFlight.canAccessRoofWork(world,worker,target,bodyBlocking));
             if(creative&&!propeller)continue;
