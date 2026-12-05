@@ -45,6 +45,37 @@ public final class BuilderValidSkipGameTest {
         h.succeed();
     }
 
+    @GameTest(maxTicks=20,skyAccess=true)
+    public void placedLeavesPreserveDecoration(GameTestHelper h){
+        var natural=Blocks.JUNGLE_LEAVES.defaultBlockState()
+                .setValue(BlockStateProperties.PERSISTENT,false)
+                .setValue(BlockStateProperties.WATERLOGGED,false);
+        var placed=BuilderBlockInteractions.placementState(natural);
+        if(!placed.getValue(BlockStateProperties.PERSISTENT)
+                ||!BuilderPlacementState.matches(placed,natural)
+                ||BuilderPlacementState.matches(natural,placed)
+                ||BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),natural)
+                ||BuilderPlacementState.matches(Blocks.OAK_LEAVES.defaultBlockState(),natural)){
+            h.fail("Leaf placement must preserve species and prevent decay without accepting missing blocks");return;
+        }
+        var wet=natural.setValue(BlockStateProperties.WATERLOGGED,true);
+        var wetPlaced=BuilderBlockInteractions.placementState(wet);
+        if(!wetPlaced.getValue(BlockStateProperties.PERSISTENT)
+                ||!wetPlaced.getValue(BlockStateProperties.WATERLOGGED)
+                ||!BuilderPlacementState.matches(wetPlaced,wet)
+                ||BuilderPlacementState.matches(placed,wet)){
+            h.fail("Persistent leaf placement must preserve waterlogging");return;
+        }
+        var at=h.absolutePos(new net.minecraft.core.BlockPos(2,3,2));
+        var level=h.getLevel();
+        level.setBlock(at,placed,3);
+        if(!level.getBlockState(at).getValue(BlockStateProperties.PERSISTENT)){
+            h.fail("World placement lost leaf persistence");return;
+        }
+        System.out.println("[PERSISTENT LEAF PLACEMENT PASS]");
+        h.succeed();
+    }
+
     @GameTest(maxTicks=100)
     public void validExceptionsAreNarrow(GameTestHelper h){
         var air=Blocks.AIR.defaultBlockState();
