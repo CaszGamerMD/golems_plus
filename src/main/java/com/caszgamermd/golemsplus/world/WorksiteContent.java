@@ -65,6 +65,7 @@ public final class WorksiteContent {
     public static EnhancedScaffoldingBlock ENHANCED_SCAFFOLDING;
     public static Item ENHANCED_SCAFFOLDING_ITEM;
     public static Item BUILDER_WORKER_ITEM, TRADER_WORKER_ITEM, BEEKEEPER_WORKER_ITEM, CHEF_WORKER_ITEM, FISHER_WORKER_ITEM;
+    public static Item ENDER_WORKER_ITEM;
     private static final ResourceKey<CreativeModeTab> TAB = ResourceKey.create(
             BuiltInRegistries.CREATIVE_MODE_TAB.key(), GolemsPlus.id("main"));
 
@@ -272,6 +273,9 @@ public final class WorksiteContent {
         FabricDefaultAttributeRegistry.register(FISHER_GOLEM,FisherGolem.attributes());
         FISHER_WORKER_ITEM=golemItem("fisher_worker",WorkerSpecialty.FISHING);
         BUILDER_WORKER_ITEM=golemItem("builder_worker",WorkerSpecialty.BUILDER);
+        ResourceKey<Item> enderItemKey=ResourceKey.create(Registries.ITEM,GolemsPlus.id("ender_worker"));
+        ENDER_WORKER_ITEM=Registry.register(BuiltInRegistries.ITEM,enderItemKey,
+                new WorkerGolemItem(WorkerSpecialty.BUILDER,new Item.Properties().setId(enderItemKey),true));
         TRADER_WORKER_ITEM=golemItem("trader_worker",WorkerSpecialty.TRADER);
         BEEKEEPER_WORKER_ITEM=golemItem("beekeeper_worker",WorkerSpecialty.BEEKEEPER);
         CHEF_WORKER_ITEM=golemItem("chef_worker",WorkerSpecialty.COOKING);
@@ -297,6 +301,7 @@ public final class WorksiteContent {
                             output.accept(COOKING_STATION_ITEM);
                             output.accept(MEAL_COUNTER_ITEM);
                             output.accept(BUILDER_WORKER_ITEM);
+                            output.accept(ENDER_WORKER_ITEM);
                             output.accept(TRADER_WORKER_ITEM);
                             output.accept(BEEKEEPER_WORKER_ITEM);
                             output.accept(CHEF_WORKER_ITEM);

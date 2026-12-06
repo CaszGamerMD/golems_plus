@@ -86,6 +86,21 @@ public final class EnderSupplyRelay {
     static boolean closer(Vec3 worker,BlockPos relay,BlockPos chest){
         return worker.distanceToSqr(Vec3.atCenterOf(relay))<worker.distanceToSqr(Vec3.atCenterOf(chest));
     }
+    /** Recheck live identity, phase, and reach at the actual inventory mutation.
+     * A stale trip or a cached pose is never authority to draw remotely. */
+    static boolean withinRelayReach(BuilderGolem worker,WorkerStationBlockEntity table){
+        if(!(table.getLevel() instanceof ServerLevel level)||worker.level()!=level
+                ||table.enderGolem()==null||!working(table)||!BuilderFlight.creative(worker)
+                ||!table.builderWorkerIds().contains(worker.getUUID())
+                ||!table.getBlockPos().equals(worker.home())
+                ||table.owner()==null||!table.owner().equals(worker.owner()))return false;
+        if(!(level.getEntity(table.enderGolem()) instanceof BuilderGolem relay)
+                ||!linked(relay,table)||BuilderFlight.moving(relay))return false;
+        BlockPos at=hover.get(relay);
+        return at!=null&&level.hasChunkAt(at)
+                &&relay.position().distanceToSqr(Vec3.atBottomCenterOf(at))<.25
+                &&BuilderReturnService.withinStorageReach(worker,at);
+    }
     /** Only invoked for active material staging/replenishment. The caller
      * still withdraws/deposits through the original inventory methods
      * after arriving within the normal one-block access distance. */
@@ -102,7 +117,7 @@ public final class EnderSupplyRelay {
                 &&level.hasChunkAt(at)&&BuilderSupplyInventory.selectedStorage(table)!=null;
         if(available&&now>=retryAfter.getOrDefault(worker,0L)
                 &&(trip!=null&&trip.target.equals(at)||closer(worker.position(),at,chest))){
-            if(BuilderReturnService.withinStorageReach(worker,at)){
+            if(withinRelayReach(worker,table)){
                 BuilderFlight.stop(worker);trips.remove(worker);return false;
             }
             double distance=worker.position().distanceToSqr(Vec3.atCenterOf(at));
@@ -129,20 +144,30 @@ public final class EnderSupplyRelay {
             table.linkEnderGolem(player.getUUID(),null);relay.discard();
             player.sendSystemMessage(Component.literal("Ender Golem removed. OnSite inventory unchanged."));return 1;
         }
-        if(table.enderGolem()!=null||BuilderSupplyInventory.selectedStorage(table)==null){
-            player.sendSystemMessage(Component.literal("Link OnSite Storage first; only one Ender Golem per Planner."));return 0;
+        return place(level,player,table,player.blockPosition().offset(2,1,0),
+                net.minecraft.world.item.ItemStack.EMPTY)?1:0;
+    }
+    public static boolean place(ServerLevel level,net.minecraft.world.entity.player.Player player,
+            WorkerStationBlockEntity table,BlockPos spawn,net.minecraft.world.item.ItemStack item){
+        if(!table.canConfigure(player.getUUID())||!level.mayInteract(player,spawn)
+                ||table.enderGolem()!=null||BuilderSupplyInventory.selectedStorage(table)==null){
+            player.sendSystemMessage(Component.literal("Link OnSite Storage first; only one Ender Golem per Planner."));return false;
+        }
+        if(!level.hasChunkAt(spawn)||!level.getBlockState(spawn).isAir()
+                ||!level.getBlockState(spawn.above()).isAir()){
+            player.sendSystemMessage(Component.literal("Need two blocks of empty space to place the Ender Golem."));return false;
         }
         var relay=new BuilderGolem(WorksiteContent.ENDER_GOLEM,level);
         relay.assign(table.getBlockPos(),player.getUUID());
         relay.setCreativeFlightEnabled(true);
         relay.setPropellerEnabled(true);
-        relay.setCustomName(Component.literal("Ender Golem"));
+        var custom=item.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
+        relay.setCustomName(custom==null?Component.literal("Ender Golem"):custom);
         relay.setCustomNameVisible(true);
-        BlockPos spawn=player.blockPosition().offset(2,1,0);
         Vec3 feet=Vec3.atBottomCenterOf(spawn);
         relay.setPos(feet.x,feet.y,feet.z);
-        if(!BuilderFlight.clear(level,relay,feet)||!level.addFreshEntity(relay))return 0;
-        if(!table.linkEnderGolem(player.getUUID(),relay.getUUID())){relay.discard();return 0;}
-        player.sendSystemMessage(Component.literal("Ender Golem linked to this Planner's OnSite Storage."));return 1;
+        if(!BuilderFlight.clear(level,relay,feet)||!level.addFreshEntity(relay))return false;
+        if(!table.linkEnderGolem(player.getUUID(),relay.getUUID())){relay.discard();return false;}
+        player.sendSystemMessage(Component.literal("Ender Golem linked to this Planner's OnSite Storage."));return true;
     }
 }

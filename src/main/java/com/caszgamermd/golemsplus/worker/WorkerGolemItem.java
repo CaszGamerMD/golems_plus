@@ -22,9 +22,14 @@ import net.minecraft.world.item.context.UseOnContext;
  */
 public final class WorkerGolemItem extends Item {
     private final WorkerSpecialty profession;
+    private final boolean enderRelay;
     public WorkerGolemItem(WorkerSpecialty profession,Properties properties) {
+        this(profession,properties,false);
+    }
+    public WorkerGolemItem(WorkerSpecialty profession,Properties properties,boolean enderRelay) {
         super(properties);
         this.profession=profession;
+        this.enderRelay=enderRelay;
     }
     @Override public InteractionResult useOn(UseOnContext context) {
         Player player=context.getPlayer();
@@ -64,6 +69,13 @@ public final class WorkerGolemItem extends Item {
             player.sendSystemMessage(Component.literal(
                     "This job block belongs to another player"));
             return InteractionResult.FAIL;
+        }
+        if(enderRelay){
+            if(!level.mayInteract(player,placed))return InteractionResult.FAIL;
+            if(!com.caszgamermd.golemsplus.builder.EnderSupplyRelay.place(
+                    level,player,station,placed,context.getItemInHand()))return InteractionResult.FAIL;
+            if(!player.getAbilities().instabuild)context.getItemInHand().shrink(1);
+            return InteractionResult.SUCCESS;
         }
         int count=switch(profession) {
             case BUILDER -> station.builderWorkerIds().size();

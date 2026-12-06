@@ -263,8 +263,12 @@ public final class BuilderSupplyInventory {
     }
     private static int drawFromSources(WorkerStationBlockEntity table,
                                        BuilderGolem worker,Item item,int amount){
-        if(!BuilderReturnService.withinStorageReach(worker,
-                table.builderUnloadingStorage()))return 0;
+        return drawFromSources(table,worker,item,amount,false);
+    }
+    private static int drawFromSources(WorkerStationBlockEntity table,
+                                       BuilderGolem worker,Item item,int amount,boolean allowRelay){
+        if(!BuilderReturnService.withinStorageReach(worker,table.builderUnloadingStorage())
+                &&!(allowRelay&&EnderSupplyRelay.withinRelayReach(worker,table)))return 0;
         int remaining=amount;
         for(Container source:sources(table)){
             if(remaining<=0)break;
@@ -509,7 +513,7 @@ public final class BuilderSupplyInventory {
             Item item=BuiltInRegistries.ITEM.getValue(key);
             int needed=row.getValue()-worker.carriedCount(item);
             if(needed<=0)continue;
-            drawFromSources(table,worker,item,needed);
+            drawFromSources(table,worker,item,needed,true);
         }
         int scaffolds=worker.getItem(BuilderGolem.SCAFFOLD_BELT_SLOT).getCount();
         boolean hook=worker.getItem(BuilderGolem.GRAPPLE_BELT_SLOT).is(
@@ -672,7 +676,7 @@ public final class BuilderSupplyInventory {
                     return LoadStatus.MOVING;
                 if(EnderSupplyRelay.approachForRefill(level,worker,table,depot))
                     return LoadStatus.MOVING;
-                drawFromSources(table,worker,requested,needed);
+                drawFromSources(table,worker,requested,needed,true);
             }
         }
         if(worker.carriedCount(target)>0)return LoadStatus.READY;
