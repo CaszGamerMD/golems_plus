@@ -766,6 +766,8 @@ public final class BuilderHandFullGameTest {
                     var waterBarrierTypes=new java.util.TreeMap<String,Integer>();
                     int waterSamples=0;
                     int toleratedOrdinaryFlow=0;
+                    int bubbleSourceOnly=0;
+                    var waterQueueStates=new java.util.TreeMap<String,Integer>();
                     for(int i=0;i<finalPlan.steps().size();i++){
                         var step=finalPlan.steps().get(i);
                         boolean bubble=BuilderWaterPass.isBubbleColumn(step.encodedState());
@@ -780,12 +782,23 @@ public final class BuilderHandFullGameTest {
                             toleratedOrdinaryFlow++;continue;
                         }
                         if((live.is(Blocks.WATER)||bubble&&live.is(Blocks.BUBBLE_COLUMN))
-                                &&live.getFluidState().isSource())continue;
+                                &&live.getFluidState().isSource()){
+                            if(bubble&&live.is(Blocks.WATER))bubbleSourceOnly++;
+                            continue;
+                        }
                         boolean ledgerReady=table.builderWaterNeighborsReady(finalPlan.steps(),step);
                         boolean physicalReady=table.builderWaterNeighborsPresent(finalPlan.steps(),step);
                         String key="layer="+(57+at.getY()-origin.getY())+" kind="+(bubble?"bubble":"source")+" ledgerReady="+ledgerReady
                                 +" physicalReady="+physicalReady+" finished="+table.builderStepFinished(i);
                         waterReasons.merge(key,1,Integer::sum);
+                        // Distinguish a ledger/physical discrepancy from work
+                        // that is simply still queued. These are terminal-only
+                        // observations, not permission to bypass a barrier.
+                        String queueState=table.builderStepFinished(i)?"finished but physically missing":
+                                !ledgerReady?"waiting for ledger dependency":
+                                !physicalReady?"waiting for physical dependency":
+                                "dependencies ready but unfinished";
+                        waterQueueStates.merge((bubble?"bubble: ":"source: ")+queueState,1,Integer::sum);
                         String reason=waterAudit.describePhysicalBlocker(level,step,site.rotation(),site.mirror());
                         // Summarize ALL blocked sources by first failing barrier, not just the first 120 samples.
                         int detail=reason.indexOf(" expected=");
@@ -797,7 +810,8 @@ public final class BuilderHandFullGameTest {
                                 +" actual="+live+" reason="+reason);
                     }
                     System.out.println("[HAND WATER BLOCKER SUMMARY] "+waterReasons);
-                    System.out.println("[HAND WATER TOLERATED FLOW] ordinary="+toleratedOrdinaryFlow);
+                    System.out.println("[HAND WATER TOLERATED FLOW] ordinary="+toleratedOrdinaryFlow
+                            +" bubbleSourceOnly="+bubbleSourceOnly+" queueStates="+waterQueueStates);
                     System.out.println("[HAND WATER BARRIER TYPES] "+waterBarrierTypes);
                     System.out.println("[HAND FLIGHT CACHE] "+BuilderFlight.accessRetryStats(level));
                     for(var worker:crew)System.out.println("[HAND FULL WORKER] "+worker.blockPosition()+" "+BuilderBuildService.debugStatus(level,worker));
