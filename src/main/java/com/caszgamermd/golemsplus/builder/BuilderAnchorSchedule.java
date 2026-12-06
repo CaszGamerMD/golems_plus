@@ -26,12 +26,18 @@ public final class BuilderAnchorSchedule {
         }
     }
     /** A sparse, optional local access reservation, NOT a survival edge.
-     * No world route queries and no artificial anchor demand. Start with
-     * end rods, the repeatedly confirmed HAND failure. */
+     * Protect narrow attachment pockets before solid walls close them.
+     * Actual support anchors remain eligible and the hold expires. */
+    static boolean enclosureAttachment(BlockState state){
+        return state.is(Blocks.END_ROD)||state.is(Blocks.TRIPWIRE)
+                ||confinedRedstoneRepair(state);
+    }
     private static void addEnclosureHolds(Probe probe,Map<BlockPos,Cell> cells,
             Map<Integer,Set<Integer>> holds,BlockPos at,int rod,BlockState state){
-        if(probe==null||!state.is(Blocks.END_ROD))return;
-        Direction facing=state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
+        if(probe==null||!enclosureAttachment(state))return;
+        Direction support=null;
+        if(state.is(Blocks.END_ROD)||state.is(Blocks.REDSTONE_WALL_TORCH))
+            support=state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING).getOpposite();
         probe.self=rod;probe.removed.clear();probe.usePlan=true;
         var walls=new ArrayList<Cell>();
         var closers=new ArrayList<Cell>();
@@ -41,12 +47,12 @@ public final class BuilderAnchorSchedule {
             if(!enclosureSolid(probe,wall,p))continue;
             walls.add(wall);
             // The mounting block must remain eligible at all times.
-            if(side!=facing.getOpposite())closers.add(wall);
+            if(side!=support)closers.add(wall);
         }
         Cell roof=cells.get(at.above());
         boolean capped=enclosureSolid(probe,roof,at.above());
         if(walls.size()<3&&!(capped&&walls.size()>=2))return;
-        if(capped&&facing!=Direction.DOWN)closers.add(roof);
+        if(capped&&support!=Direction.UP)closers.add(roof);
         for(Cell closer:closers)if(closer.index()!=rod)
             holds.computeIfAbsent(closer.index(),k->new HashSet<>()).add(rod);
     }
@@ -344,7 +350,7 @@ public final class BuilderAnchorSchedule {
                             ||states[i].is(Blocks.STONE)||states[i].is(Blocks.SMOOTH_STONE_SLAB)))
                     needed.add(under.index());
             }
-            if(!descending&&states[i]!=null&&states[i].is(Blocks.END_ROD)){
+            if(!descending&&states[i]!=null&&enclosureAttachment(states[i])){
                 try{addEnclosureHolds(probe,cells,enclosure,at,i,states[i]);}
                 catch(RuntimeException|LinkageError ex){probeFailures++;}
             }

@@ -228,7 +228,10 @@ public final class BuilderConstructionPlanner {
     }
 
     static boolean earlyAttachment(String encoded){
-        return "minecraft:end_rod".equals(BuilderMultiblock.blockId(encoded));
+        String id=BuilderMultiblock.blockId(encoded);
+        return id.equals("minecraft:end_rod")||id.equals("minecraft:tripwire")
+                ||id.equals("minecraft:redstone_wall_torch")||id.equals("minecraft:redstone_torch")
+                ||id.equals("minecraft:repeater")||id.equals("minecraft:comparator");
     }
 
     static double workReachFromFeet(BlockPos stance,BlockPos target){

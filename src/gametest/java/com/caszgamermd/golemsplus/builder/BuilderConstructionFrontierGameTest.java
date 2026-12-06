@@ -281,6 +281,37 @@ public final class BuilderConstructionFrontierGameTest {
             }
         });
     }
+    @GameTest(maxTicks=260,skyAccess=true)
+    public void tripwirePocketHoldKeepsLocalAccess(GameTestHelper h){
+        floor(h);
+        BlockPos at=h.absolutePos(new BlockPos(4,2,4));
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        mob.setPropellerEnabled(true);
+        var table=planner(h,mob,5);
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(at.getX(),at.getY(),at.getZ(),
+                "minecraft:tripwire[attached=false,disarmed=false,east=false,north=false,powered=false,south=false,west=false]","minecraft:string"),
+            new BuilderConstructionPlan.Step(at.getX(),at.getY(),at.getZ()+1,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()+1,at.getY(),at.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()-1,at.getY(),at.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()-2,at.getY(),at.getZ()-2,"minecraft:stone","minecraft:stone"));
+        h.onEachTick(()->{
+            if(h.getTick()==5){
+                if(!table.builderStepInActivePhase(steps,0)||table.builderStepInActivePhase(steps,1)
+                        ||table.builderStepInActivePhase(steps,2)||table.builderStepInActivePhase(steps,3)
+                        ||!table.builderStepInActivePhase(steps,4)){
+                    h.fail("Tripwire pocket must reserve only local closing blocks");return;
+                }
+            }
+            if(h.getTick()==210){
+                if(!table.builderStepInActivePhase(steps,2)||table.builderStepFinished(0)){
+                    h.fail("Tripwire hold must expire without skipping");return;
+                }
+                h.succeed();
+            }
+        });
+    }
+
     /** Reproduce a paid repeater lost after the ordinary build pass.
      * The audit must not strand already-deferred independent work. */
     @GameTest(maxTicks=100,skyAccess=true)
