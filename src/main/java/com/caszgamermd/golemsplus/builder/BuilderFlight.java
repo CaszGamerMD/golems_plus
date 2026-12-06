@@ -190,6 +190,9 @@ public final class BuilderFlight {
     }
     private static List<Vec3> probeSimpleCreativePath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to) {
         if(airSegment(level,worker,from,to))return List.of(to);
+        // A blocked destination cannot be reached by any detour. Reject it
+        // once before probing the many alternative collision sweeps.
+        if(!clear(level,worker,to))return List.of();
         // Try direct vertical or horizontal bends, then bounded over/under
         // and side detours. Never teleport or fly through a solid block.
         for(Vec3 bend:List.of(new Vec3(from.x,to.y,from.z),new Vec3(to.x,from.y,to.z)))
@@ -218,6 +221,10 @@ public final class BuilderFlight {
     }
     private static Vec3 gridFeet(BlockPos pos,Vec3 offset){return feet(pos).add(offset);}
     private static List<Vec3> gridPath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to,int budget,Vec3 offset){
+        // Every returned grid route must reach the exact requested feet.
+        // Do not expand thousands of nodes for a solid/lava/unloaded goal.
+        // Keep legacy entity-aware movement unchanged.
+        if(creative(worker)&&!clear(level,worker,to))return List.of();
         BlockPos start=BlockPos.containing(from.subtract(offset)),goal=BlockPos.containing(to.subtract(offset));
         int minX=Math.min(start.getX(),goal.getX())-8,maxX=Math.max(start.getX(),goal.getX())+8;
         int minY=Math.min(start.getY(),goal.getY())-8,maxY=Math.max(start.getY(),goal.getY())+12;
