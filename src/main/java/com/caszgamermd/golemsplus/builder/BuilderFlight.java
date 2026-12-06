@@ -1304,7 +1304,9 @@ public final class BuilderFlight {
             // last resort; every edge still passes the collision sweep.
             Vec3 at=candidates.get(offset);
             Vec3 alignment=at.subtract(feet(BlockPos.containing(at)));
-            if(!recentlyFailed(worker,at,level.getGameTime())){
+            // The zero-offset lattice was already searched with 4800 nodes.
+            // Repeating it with 3200 cannot find a new route in this call.
+            if(alignment.lengthSqr()>0&&!recentlyFailed(worker,at,level.getGameTime())){
                 var route=gridPath(level,worker,worker.position(),at,3200,alignment);
                 if(!route.isEmpty()){
                     planned.put(worker,new Planned(BlockPos.containing(at),worker.position(),route,level.getGameTime()));
@@ -1372,8 +1374,21 @@ public final class BuilderFlight {
         candidates.sort(Comparator.comparingDouble(at->worker.position().distanceToSqr(at)));
         int size=candidates.size();if(size==0)return List.of();
         int offset=Math.floorMod((int)(level.getGameTime()/20)+worker.getId(),size);
-        for(int i=0;i<Math.min(32,size);i++){
-            Vec3 at=candidates.get(i<16?i:(offset+i-16)%size);
+        // Near-first then rotating probes, but do not visit a candidate twice.
+        // Fill any overlap with the next distinct candidate in the rotation.
+        var tried=new BitSet(size);
+        int limit=Math.min(32,size);
+        for(int i=0;i<Math.min(16,size);i++){
+            tried.set(i);
+            Vec3 at=candidates.get(i);
+            var route=simpleCreativePath(level,worker,worker.position(),at);
+            if(!route.isEmpty())return route;
+        }
+        for(int i=0,checked=Math.min(16,size);i<size&&checked<limit;i++){
+            int index=(offset+i)%size;
+            if(tried.get(index))continue;
+            checked++;
+            Vec3 at=candidates.get(index);
             var route=simpleCreativePath(level,worker,worker.position(),at);
             if(!route.isEmpty())return route;
         }
@@ -1382,7 +1397,8 @@ public final class BuilderFlight {
             var route=gridPath(level,worker,worker.position(),at,4800);
             if(route.isEmpty()){
                 Vec3 alignment=at.subtract(feet(BlockPos.containing(at)));
-                route=gridPath(level,worker,worker.position(),at,3200,alignment);
+                // Only retry when the lattice actually changes.
+                if(alignment.lengthSqr()>0)route=gridPath(level,worker,worker.position(),at,3200,alignment);
             }
             if(!route.isEmpty())return route;
         }
