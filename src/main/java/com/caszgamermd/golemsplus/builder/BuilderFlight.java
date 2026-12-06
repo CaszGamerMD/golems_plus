@@ -48,7 +48,7 @@ public final class BuilderFlight {
         return failedAccess.computeIfAbsent(level,k->new BuilderAccessRetry<>(2048,100));
     }
 
-    static String accessRetryStats(ServerLevel level){return accessRetry(level).stats();}
+    static String accessRetryStats(ServerLevel level){return accessRetry(level).stats()+" grid={"+gridRetry(level).stats()+"}";}
 
     private static final class Flight {
         List<Vec3> path = List.of();
@@ -164,9 +164,9 @@ public final class BuilderFlight {
         int changingAxes=(a.x==b.x?0:1)+(a.y==b.y?0:1)+(a.z==b.z?0:1);
         if(changingAxes<=1)return sweep(level,worker,a,b);
         int steps=Math.max(1,(int)Math.ceil(a.distanceTo(b)/.5));
-        Vec3 prev=a;
+        Vec3 prev=a, delta=b.subtract(a);
         for(int i=1;i<=steps;i++) {
-            Vec3 next=a.add(b.subtract(a).scale((double)i/steps));
+            Vec3 next=a.add(delta.scale((double)i/steps));
             if(!sweep(level,worker,prev,next))return false;
             prev=next;
         }
@@ -213,6 +213,14 @@ public final class BuilderFlight {
     }
     // Bounded 3D A* for winding roof and interior corridors.
     private record AirNode(BlockPos pos,double cost,double priority){}
+    private record GridMiss(int workerId, float width,float height,Vec3 from,Vec3 to,int budget,Vec3 offset){}
+    // Exact, short-lived negative results only. Planning can revisit the same
+    // expensive lattice during a blocked repair. Keep budgets and fractional
+    // alignment distinct, and never cache permission to fly.
+    private static final Map<ServerLevel,BuilderAccessRetry<GridMiss>> failedGridRoutes=new WeakHashMap<>();
+    private static BuilderAccessRetry<GridMiss> gridRetry(ServerLevel level){
+        return failedGridRoutes.computeIfAbsent(level,k->new BuilderAccessRetry<>(4096,20));
+    }
     private static List<Vec3> gridPath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to){
         return gridPath(level,worker,from,to,1800);
     }
@@ -221,6 +229,16 @@ public final class BuilderFlight {
     }
     private static Vec3 gridFeet(BlockPos pos,Vec3 offset){return feet(pos).add(offset);}
     private static List<Vec3> gridPath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to,int budget,Vec3 offset){
+        if(!creative(worker))return probeGridPath(level,worker,from,to,budget,offset);
+        long now=level.getGameTime();
+        var key=new GridMiss(worker.getId(),worker.getBbWidth(),worker.getBbHeight(),from,to,budget,offset);
+        var memo=gridRetry(level);
+        if(memo.waiting(key,now))return List.of();
+        var route=probeGridPath(level,worker,from,to,budget,offset);
+        if(route.isEmpty())memo.failed(key,now);
+        return route;
+    }
+    private static List<Vec3> probeGridPath(ServerLevel level,BuilderGolem worker,Vec3 from,Vec3 to,int budget,Vec3 offset){
         // Every returned grid route must reach the exact requested feet.
         // Do not expand thousands of nodes for a solid/lava/unloaded goal.
         // Keep legacy entity-aware movement unchanged.
