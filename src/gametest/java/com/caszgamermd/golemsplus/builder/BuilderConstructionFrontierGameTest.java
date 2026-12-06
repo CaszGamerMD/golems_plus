@@ -281,6 +281,51 @@ public final class BuilderConstructionFrontierGameTest {
             }
         });
     }
+    /** Reproduce a paid repeater lost after the ordinary build pass.
+     * The audit must not strand already-deferred independent work. */
+    @GameTest(maxTicks=100,skyAccess=true)
+    public void paidRepeaterDoesNotStarveLateRepair(GameTestHelper h){
+        floor(h);
+        var world=h.getLevel();
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        var table=planner(h,mob,3);
+        BlockPos repeater=h.absolutePos(new BlockPos(3,2,3));
+        BlockPos rod=h.absolutePos(new BlockPos(5,3,4));
+        BlockPos stone=h.absolutePos(new BlockPos(2,4,5));
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(repeater.getX(),repeater.getY(),repeater.getZ(),
+                "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]","minecraft:repeater"),
+            new BuilderConstructionPlan.Step(rod.getX(),rod.getY(),rod.getZ(),
+                "minecraft:end_rod[facing=up]","minecraft:end_rod"),
+            new BuilderConstructionPlan.Step(stone.getX(),stone.getY(),stone.getZ(),
+                "minecraft:stone","minecraft:stone"));
+        var zone=List.of(0,1,2);
+        if(table.claimPreferredBuilderZoneStep(mob.getUUID(),zone,steps,0)!=0){
+            h.fail("Could not claim initial repeater");return;
+        }
+        world.setBlock(repeater,Blocks.REPEATER.defaultBlockState(),3);
+        if(!table.completeBuilderStep(mob.getUUID(),0)
+                ||!table.deferStalledBuilderGroup(steps)
+                ||table.claimPreferredBuilderZoneStep(mob.getUUID(),zone,steps,2)!=2){
+            h.fail("Could not defer rod and finish independent structure");return;
+        }
+        world.setBlock(stone,Blocks.STONE.defaultBlockState(),3);
+        if(!table.completeBuilderStep(mob.getUUID(),2)){
+            h.fail("Could not complete independent structure");return;
+        }
+        world.setBlock(repeater,Blocks.AIR.defaultBlockState(),3);
+        if(!table.repairCompletedBuilderCells(steps)
+                ||!table.builderRepairingPaidStep(0)
+                ||table.builderStepFinished(0)
+                ||!table.deferStalledBuilderGroup(steps)
+                ||table.builderStepFinished(0)
+                ||!table.builderStepInActivePhase(steps,1)){
+            h.fail("Paid repeater repair starved independent late rod");return;
+        }
+        System.out.println("[PAID REDSTONE DEFER PASS] independent late work unlocked without skipping repeater");
+        h.succeed();
+    }
+
     /** A blocked decoration must not strand independent physical repairs.
      * Deferral is not a valid skip: the original rod must be retried. */
     @GameTest(maxTicks=100,skyAccess=true)
