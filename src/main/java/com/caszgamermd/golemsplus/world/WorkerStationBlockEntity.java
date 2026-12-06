@@ -1824,15 +1824,11 @@ public final class WorkerStationBlockEntity extends BlockEntity
         if(!inStage){
             // The incoming frontier cell must be the FIRST staged item,
             // so it can begin while the other nine are merely stocked.
-            var fresh=new java.util.ArrayList<Integer>(BUILDER_STAGE_SIZE);
-            fresh.add(preferred);
-            for(int idx:fullZone){
-                if(fresh.size()>=BUILDER_STAGE_SIZE)break;
-                if(idx==preferred||idx<0||idx>=steps.size()
-                        ||!builderStepInActivePhase(steps,idx)
-                        ||!builderStepReadyForClaim(idx))continue;
-                fresh.add(idx);
-            }
+            var fresh=com.caszgamermd.golemsplus.builder.BuilderZoneWorkPlan.nearbyBatch(
+                    steps,fullZone,preferred,BUILDER_STAGE_SIZE,
+                    idx->builderStepInActivePhase(steps,idx)
+                            &&builderStepReadyForClaim(idx)
+                            &&!builderStepClaimedByOther(worker,idx));
             builderWorkOrders.put(worker,fresh);
             builderPreparedOrders.remove(worker);
         }

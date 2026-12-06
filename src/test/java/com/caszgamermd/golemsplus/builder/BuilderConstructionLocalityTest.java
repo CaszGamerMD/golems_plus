@@ -9,6 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Locality ranking must never override physical frontier safety. */
 final class BuilderConstructionLocalityTest {
+    @Test void localNeighborhoodWinsUnlessClosureRiskIsHigh(){
+        assertTrue(BuilderConstructionPlanner.localityRank(4,0)
+                <BuilderConstructionPlanner.localityRank(900,0));
+        assertTrue(BuilderConstructionPlanner.localityRank(900,0)
+                <BuilderConstructionPlanner.localityRank(4,2));
+        assertEquals(BuilderConstructionPlanner.localityRank(4,0),
+                BuilderConstructionPlanner.localityRank(49,0));
+    }
     @Test void nearestSafeConnectedWorkWinsOverRemoteMultiContactCell(){
         var steps=List.of(
                 new BuilderConstructionPlan.Step(3,64,0,"stone","stone"),

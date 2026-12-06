@@ -8,6 +8,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BuilderZoneWorkPlanTest {
+    @Test void batchStaysNearChosenFrontierInsteadOfZoneIndexOrder(){
+        var steps=List.of(
+                new BuilderConstructionPlan.Step(0,64,0,"stone","stone"),
+                new BuilderConstructionPlan.Step(60,64,60,"stone","stone"),
+                new BuilderConstructionPlan.Step(61,64,60,"stone","stone"),
+                new BuilderConstructionPlan.Step(62,64,60,"stone","stone"),
+                new BuilderConstructionPlan.Step(59,64,60,"stone","stone"),
+                new BuilderConstructionPlan.Step(63,64,60,"stone","stone"));
+        var batch=BuilderZoneWorkPlan.nearbyBatch(steps,List.of(0,1,2,3,4,5),1,3,i->i!=2);
+        assertEquals(List.of(1,4,3),batch);
+        assertEquals(List.of(1),BuilderZoneWorkPlan.nearbyBatch(steps,List.of(0,1),1,1,i->true));
+    }
     @Test void entireSchematicIsAssignedExactlyOnceAcrossFourZones(){
         List<BuilderConstructionPlan.Step> steps=new ArrayList<>();
         for(int y=70;y<75;y++)

@@ -29,6 +29,35 @@ public final class BuilderZoneWorkPlan {
     public List<Integer> steps(UUID worker){
         return byWorker.getOrDefault(worker,List.of());
     }
+    /** Material staging follows the chosen frontier, not schematic index
+     * order. Keep only the closest bounded batch; no route probes here. */
+    public static List<Integer> nearbyBatch(List<BuilderConstructionPlan.Step> steps,
+            List<Integer> zone,int seed,int limit,java.util.function.IntPredicate eligible){
+        var result=new ArrayList<Integer>();
+        if(limit<=0||seed<0||seed>=steps.size())return result;
+        result.add(seed);
+        if(limit==1)return result;
+        var anchor=steps.get(seed);
+        java.util.Comparator<Integer> nearest=java.util.Comparator
+                .<Integer>comparingDouble(i->distanceSquared(steps.get(i),anchor))
+                .thenComparingInt(Integer::intValue);
+        var bounded=new java.util.PriorityQueue<Integer>(nearest.reversed());
+        for(int idx:zone){
+            if(idx==seed||idx<0||idx>=steps.size()||!eligible.test(idx))continue;
+            if(bounded.size()<limit-1)bounded.add(idx);
+            else if(nearest.compare(idx,bounded.peek())<0){
+                bounded.poll();bounded.add(idx);
+            }
+        }
+        var local=new ArrayList<>(bounded);
+        local.sort(nearest);
+        result.addAll(local);
+        return result;
+    }
+    private static double distanceSquared(BuilderConstructionPlan.Step a,BuilderConstructionPlan.Step b){
+        double x=(double)a.x()-b.x(),y=(double)a.y()-b.y(),z=(double)a.z()-b.z();
+        return x*x+y*y+z*z;
+    }
     public static BuilderZoneWorkPlan compile(
             List<BuilderConstructionPlan.Step> steps,
             BuilderZones.Layout footprint,List<UUID> activeWorkers){

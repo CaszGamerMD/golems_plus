@@ -321,6 +321,12 @@ public final class BuilderConstructionPlanner {
         double dz=(double)step.z()-anchor.getZ();
         return dx*dx+dy*dy+dz*dz;
     }
+    /** Eight-block neighborhoods outrank remote stock/contact bonuses.
+     * Preserve the high closure-risk preference and all physical gates. */
+    static long localityRank(double distanceSquared,int closureRisk){
+        long band=(long)(Math.sqrt(distanceSquared)/8.0);
+        return (closureRisk>=2?1L<<32:0L)+band;
+    }
     static void orderConnectedFront(List<Integer> pending,
             List<BuilderConstructionPlan.Step> steps,
             Map<Integer,Integer> contacts,Map<Integer,Integer> risks,
@@ -648,6 +654,11 @@ public final class BuilderConstructionPlanner {
         // this layer is still open. This never forbids other work.
         pending.sort(java.util.Comparator.comparingInt(idx->
                 earlyAttachment(steps.get(idx).encodedState())?0:1));
+        // After a confirmed placement, exhaust nearby safe neighborhoods
+        // before chasing stocked or connected cells across the entire zone.
+        // Within each band, existing attachment and stock preferences hold.
+        pending.sort(java.util.Comparator.comparingLong(idx->localityRank(
+                stepDistanceSquared(steps.get(idx),anchor),closureRisks.getOrDefault(idx,0))));
         // Soft dry-first preference, never an additional eligibility gate.
         // Keep the rotating search window: safe water remains available
         // when dry candidates are inaccessible or the crew is idle.
@@ -655,6 +666,7 @@ public final class BuilderConstructionPlanner {
                 BuilderWaterNeighborhood.releasesWater(steps.get(idx))?1:0));
         Choice best=null;
         int bestWet=Integer.MAX_VALUE;
+        long bestLocality=Long.MAX_VALUE;
         int bestTier=Integer.MAX_VALUE;
         int bestStock=Integer.MAX_VALUE;
         int bestAttachment=Integer.MAX_VALUE;
@@ -840,10 +852,13 @@ public final class BuilderConstructionPlanner {
             int stockRank=stocked.contains(idx)?0:1;
             int wetRank=BuilderWaterNeighborhood.releasesWater(step)?1:0;
             int attachmentRank=earlyAttachment(step.encodedState())?0:1;
-            if(wetRank<bestWet||wetRank==bestWet&&(attachmentRank<bestAttachment
+            long localRank=localityRank(stepDistanceSquared(step,anchor),risk);
+            if(wetRank<bestWet||wetRank==bestWet&&(localRank<bestLocality
+                    ||localRank==bestLocality&&(attachmentRank<bestAttachment
                     ||attachmentRank==bestAttachment&&(stockRank<bestStock
-                    ||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore)))){
+                    ||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore))))){
                 bestWet=wetRank;
+                bestLocality=localRank;
                 bestAttachment=attachmentRank;
                 bestStock=stockRank;
                 bestTier=tier;
