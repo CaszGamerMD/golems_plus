@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Measure blocked endpoint rejection and short-lived exact grid-route misses.
+  # Measure distinct confined-flight probes and rank-first direct follow-up selection.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
