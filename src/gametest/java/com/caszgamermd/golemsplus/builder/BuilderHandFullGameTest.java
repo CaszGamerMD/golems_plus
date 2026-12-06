@@ -571,6 +571,13 @@ public final class BuilderHandFullGameTest {
             var seenWet=new java.util.HashSet<BlockPos>();
             long started=System.nanoTime();
             var watchdog=new BuilderTpsWatchdog(h.getTick(),started);
+            // Accelerated callback gaps expose individual ticks that cannot
+            // fit a normal 20 TPS budget, even when average TPS is high.
+            // Keep diagnostic/audit gaps separate from ordinary build gaps.
+            long[] previousCallback={started},previousTick={h.getTick()};
+            long[] ordinaryTicks={0},ordinaryOver50={0},ordinaryMaxNanos={0};
+            long[] diagnosticTicks={0},diagnosticOver50={0},diagnosticMaxNanos={0};
+            boolean[] previousDiagnostic={true};
             int[] best={0},bestLedger={0},lastClear={0};
             long[] lastProgress={started},lastConstructionTick={h.getTick()};
             final long stallNanos=300_000_000_000L;
@@ -579,6 +586,20 @@ public final class BuilderHandFullGameTest {
                     +" sourceLayers=57..272 steps="+finalPlan.steps().size());
             h.startSequence().thenExecuteFor(100000000,()->{
                 long tick=h.getTick(),now=System.nanoTime(),elapsed=(now-started)/1_000_000;
+                if(tick==previousTick[0]+1){
+                    long gap=now-previousCallback[0];
+                    if(previousDiagnostic[0]){
+                        diagnosticTicks[0]++;
+                        if(gap>50_000_000L)diagnosticOver50[0]++;
+                        diagnosticMaxNanos[0]=Math.max(diagnosticMaxNanos[0],gap);
+                    }else{
+                        ordinaryTicks[0]++;
+                        if(gap>50_000_000L)ordinaryOver50[0]++;
+                        ordinaryMaxNanos[0]=Math.max(ordinaryMaxNanos[0],gap);
+                    }
+                }
+                previousCallback[0]=now;previousTick[0]=tick;
+                previousDiagnostic[0]=focus105||tick%5000==0;
                 boolean slow=watchdog.update(tick,now);
                 if(focus105){
                     for(var entry:watched.entrySet()){
@@ -662,6 +683,7 @@ public final class BuilderHandFullGameTest {
                 if(tick-lastConstructionTick[0]<BuilderCrewRecovery.FLIGHT_GRACE_TICKS
                         &&BuilderCrewRecovery.hasProductiveFlight(level,table))lastProgress[0]=now;
                 if(!slow&&tick%1000!=0&&elapsed<LIMIT_MS&&now-lastProgress[0]<stallNanos&&table.phase()!=WorkerPhase.COMPLETE)return;
+                previousDiagnostic[0]=true; // this callback scans the full expected world
                 int correct=0,accepted=0,physical=0;
                 var validSkips=table.builderValidSkipPositions();
                 int[] layerCorrect=new int[HEIGHT];
@@ -705,6 +727,10 @@ public final class BuilderHandFullGameTest {
                 boolean complete=table.phase()==WorkerPhase.COMPLETE;
                 if(complete||slow||elapsed>=LIMIT_MS||now-lastProgress[0]>=stallNanos){
                     profile.finish();
+                    System.out.println("[HAND TICK BUDGET] ordinaryTicks="+ordinaryTicks[0]
+                            +" ordinaryOver50ms="+ordinaryOver50[0]+" ordinaryMaxMs="+ordinaryMaxNanos[0]/1_000_000.0
+                            +" diagnosticTicks="+diagnosticTicks[0]+" diagnosticOver50ms="+diagnosticOver50[0]
+                            +" diagnosticMaxMs="+diagnosticMaxNanos[0]/1_000_000.0);
                     String outcome=complete?(correct==expected.size()?(omittedCount==0?"PASS":"UNSUPPORTED_REMAINDER"):"MISMATCH"):
                             slow?"LOW_TPS":elapsed>=LIMIT_MS?"TIME_LIMIT":"STALL";
                     System.out.println("[HAND FULL RESULT] outcome="+outcome+" correct="+correct
