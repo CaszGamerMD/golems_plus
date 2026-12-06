@@ -230,11 +230,22 @@ public final class BuilderBuildService {
         if(!(level.getBlockEntity(worker.home()) instanceof WorkerStationBlockEntity table))return null;
         try{Cache plan=table.activeOrder()==null?cached.get(worker):cache(table,worker);return plan==null?null:siteFootprint(table,plan).escapeBox();}catch(Exception e){return null;}
     }
-    static BlockPos enderHoverTarget(WorkerStationBlockEntity table){
-        // Read the immutable footprint already cached by the crew. Never
-        // import another schematic or iterate the whole plan for the relay.
+    static BlockPos enderHoverTarget(ServerLevel level,WorkerStationBlockEntity table){
+        // Read the immutable footprint already cached by the crew. If it
+        // has not been indexed yet, use an existing crew cache once;
+        // never import a second copy of the schematic for the relay.
         SiteFootprint site=siteFootprints.get(table);
-        if(site==null||!java.util.Objects.equals(site.job(),table.activeOrder()))return null;
+        if(site==null||!java.util.Objects.equals(site.job(),table.activeOrder())){
+            for(UUID id:table.builderWorkerIds()){
+                if(level.getEntity(id) instanceof BuilderGolem worker){
+                    Cache plan=cached.get(worker);
+                    if(plan!=null&&plan.file().equals(table.builderFile())){
+                        site=siteFootprint(table,plan);break;
+                    }
+                }
+            }
+            if(site==null||!java.util.Objects.equals(site.job(),table.activeOrder()))return null;
+        }
         int layer=table.builderActiveLayer(site.plan().steps());
         if(layer==Integer.MAX_VALUE)return null;
         return new BlockPos(site.minX()+(site.maxX()-site.minX())/2,layer+4,

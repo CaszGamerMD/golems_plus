@@ -28,5 +28,6 @@
   "block.golems_plus.break_room_chair": "Golem Break Room Chair",
   "block.golems_plus.break_room_table": "Golem Break Room Table",
   "block.golems_plus.golem_snack_machine": "Golem Snack Machine",
-  "block.golems_plus.golem_arcade": "Golem Arcade"
+  "block.golems_plus.golem_arcade": "Golem Arcade",
+  "entity.golems_plus.ender_golem": "Ender Golem"
 }

@@ -48,8 +48,12 @@ public final class EnderSupplyRelay {
             return;
         }
         if(BuilderFlight.moving(relay))return;
-        BlockPos desired=BuilderBuildService.enderHoverTarget(table);
+        BlockPos desired=BuilderBuildService.enderHoverTarget(level,table);
         if(desired==null){hover.remove(relay);return;}
+        updateHover(level,relay,desired);
+    }
+    static void updateHover(ServerLevel level,BuilderGolem relay,BlockPos desired){
+        if(BuilderFlight.moving(relay))return;
         BlockPos prior=hover.get(relay);
         // Hysteresis: do not make every builder chase a moving depot
         // whenever construction advances by one layer.
@@ -60,7 +64,15 @@ public final class EnderSupplyRelay {
         // Try a bounded set of nearby air positions, never carve or phase
         // through the build. Unloaded paths simply fall back to OnSite.
         int[][] offsets={{0,0},{2,0},{-2,0},{0,2},{0,-2}};
-        for(int[] off:offsets){
+        int start=Math.floorMod((int)(level.getGameTime()/UPDATE_TICKS),offsets.length);
+        // Always prefer the exact center if already there; rotate failed
+        // approach candidates on later updates instead of retrying forever.
+        if(relay.position().distanceToSqr(Vec3.atBottomCenterOf(desired))<.25
+                &&BuilderFlight.clear(level,relay,relay.position())){
+            hover.put(relay,desired);return;
+        }
+        for(int i=0;i<offsets.length;i++){
+            int[] off=offsets[(start+i)%offsets.length];
             BlockPos at=desired.offset(off[0],0,off[1]);
             if(!level.hasChunkAt(at)||!BuilderFlight.clear(level,relay,Vec3.atBottomCenterOf(at)))continue;
             if(relay.position().distanceToSqr(Vec3.atBottomCenterOf(at))<.25

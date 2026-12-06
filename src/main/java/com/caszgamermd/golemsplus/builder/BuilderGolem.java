@@ -127,6 +127,12 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
      */
     @Override protected InteractionResult mobInteract(Player player,
             InteractionHand hand){
+        if(enderRole()){
+            if(player instanceof net.minecraft.server.level.ServerPlayer recipient)
+                recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "Ender Golem: linked Planner "+home().toShortString()));
+            return InteractionResult.SUCCESS;
+        }
         if(player.isShiftKeyDown()){
             if(player instanceof net.minecraft.server.level.ServerPlayer recipient
                     &&level() instanceof ServerLevel world){

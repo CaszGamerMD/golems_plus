@@ -50,6 +50,51 @@ public final class BuilderConstructionFrontierGameTest {
     }
 
     @GameTest(maxTicks=100,skyAccess=true)
+    public void enderRelayDrawsFromRealOnSiteWithoutJoiningCrew(GameTestHelper h){
+        floor(h);
+        ServerLevel world=h.getLevel();
+        BlockPos hoverAt=h.absolutePos(new BlockPos(5,5,5));
+        var mob=worker(h,hoverAt);
+        var table=planner(h,mob,1);
+        mob.assign(table.getBlockPos(),table.owner());
+        mob.setPropellerEnabled(true);
+        mob.setCreativeFlightEnabled(true);
+        var relay=new BuilderGolem(WorksiteContent.ENDER_GOLEM,world);
+        relay.assign(table.getBlockPos(),table.owner());
+        relay.setPos(hoverAt.getX()+.5,hoverAt.getY(),hoverAt.getZ()+.5);
+        world.addFreshEntity(relay);
+        if(!table.linkEnderGolem(table.owner(),relay.getUUID())
+                ||table.builderWorkerIds().contains(relay.getUUID())){
+            h.fail("Relay must be linked outside the Builder crew");return;
+        }
+        var storage=BuilderSupplyInventory.selectedStorage(table);
+        if(storage==null){h.fail("Missing real OnSite chest");return;}
+        storage.setItem(0,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE,8));
+        storage.setChanged();
+        EnderSupplyRelay.updateHover(world,relay,hoverAt);
+        var step=new BuilderConstructionPlan.Step(hoverAt.getX(),hoverAt.getY()-2,hoverAt.getZ(),
+                "minecraft:stone","minecraft:stone");
+        var result=BuilderSupplyInventory.loadForLayerStatus(world,mob,table,step,0);
+        if(result!=BuilderSupplyInventory.LoadStatus.READY
+                ||mob.carriedCount(net.minecraft.world.item.Items.STONE)!=8
+                ||!storage.getItem(0).isEmpty()||!relay.isEmpty()){
+            h.fail("Remote refill must consume the exact real chest items, not duplicate stock: "+result);return;
+        }
+        storage.setItem(0,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIRT,4));
+        table.setPhase(com.caszgamermd.golemsplus.worker.WorkerPhase.PAUSED);
+        var dirt=new BuilderConstructionPlan.Step(hoverAt.getX(),hoverAt.getY()-2,hoverAt.getZ(),
+                "minecraft:dirt","minecraft:dirt");
+        result=BuilderSupplyInventory.loadForLayerStatus(world,mob,table,dirt,0);
+        if(result==BuilderSupplyInventory.LoadStatus.READY
+                ||storage.getItem(0).getCount()!=4){
+            h.fail("Paused job must not access the airborne relay");return;
+        }
+        relay.discard();mob.discard();
+        System.out.println("[ENDER RELAY PASS] real stock, no crew slot, paused relay unavailable");
+        h.succeed();
+    }
+
+    @GameTest(maxTicks=100,skyAccess=true)
     public void picksSupportedFrontierBeforeUnsupportedEarlierCell(
             GameTestHelper h){
         floor(h);
