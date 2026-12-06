@@ -2140,7 +2140,20 @@ public final class WorkerStationBlockEntity extends BlockEntity
         var rotation=com.caszgamermd.golemsplus.builder.BuildSite.Rotation.values()[builderRotation()/90];
         var mirror=com.caszgamermd.golemsplus.builder.BuildSite.Mirror.values()[builderMirror()];
         for(int i=0;i<steps.size();i++){
-            var step=steps.get(i);if(step.ignorePlant()||builderValidSkips.get(i))continue;
+            var step=steps.get(i);if(step.ignorePlant())continue;
+            // Older versions permanently skipped source cells occupied
+            // by flowing water. Revalidate only those legacy exceptions
+            // in the existing final audit; preserve all other valid skips.
+            if(builderValidSkips.get(i)){
+                String encoded=step.encodedState();
+                if(!encoded.equals("minecraft:water")&&!encoded.startsWith("minecraft:water["))continue;
+                var skipped=com.caszgamermd.golemsplus.builder.BuilderBlockResolver.resolve(encoded,rotation,mirror);
+                if(skipped==null||!skipped.state().getFluidState().isSource())continue;
+                BlockPos legacyAt=new BlockPos(step.x(),step.y(),step.z());
+                if(!server.hasChunkAt(legacyAt))continue;
+                builderValidSkips.clear(i);
+                if(!com.caszgamermd.golemsplus.builder.BuilderPlacementState.matches(server.getBlockState(legacyAt),skipped.state()))reopen.add(i);
+            }
             BlockPos at=new BlockPos(step.x(),step.y(),step.z());
             if(!server.hasChunkAt(at))continue;
             if(com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(step.encodedState())){

@@ -6,6 +6,23 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class BuilderValidSkipGameTest {
+    @GameTest(maxTicks=20,skyAccess=true)
+    public void flowingWaterCanBeUpgradedWithoutClearing(GameTestHelper h){
+        var level=h.getLevel();
+        var pos=h.absolutePos(new net.minecraft.core.BlockPos(3,3,3));
+        var source=Blocks.WATER.defaultBlockState();
+        var flow=source.setValue(BlockStateProperties.LEVEL,8);
+        level.setBlock(pos,flow,3);
+        if(!BuilderFluidObstruction.displaceable(level.getBlockState(pos),source)
+                ||BuilderValidSkips.physics(level.getBlockState(pos),source)
+                ||!BuilderMultiblock.place(level,pos,source,null,null,false,false).complete()
+                ||!BuilderPlacementState.matches(level.getBlockState(pos),source)
+                ||!level.getBlockState(pos).getFluidState().isSource()){
+            h.fail("Required water source must replace flowing water in place");return;
+        }
+        h.succeed();
+    }
+
     /** Model the exact final geometry of a sticky-piston short pulse.
      * This tests the audit classifier, not the timing of vanilla pistons. */
     @GameTest(maxTicks=20,skyAccess=true)
@@ -88,7 +105,14 @@ public final class BuilderValidSkipGameTest {
                 ||BuilderValidSkips.stalled(air,Blocks.DAMAGED_ANVIL.defaultBlockState(),false)
                 ||BuilderValidSkips.stalled(air,Blocks.MOSS_BLOCK.defaultBlockState(),false)
                 ||BuilderValidSkips.stalled(air,Blocks.HOPPER.defaultBlockState(),true)
-                ||!BuilderValidSkips.physics(flow,water)
+                ||BuilderValidSkips.physics(flow,water)
+                ||BuilderValidSkips.stalled(flow,water,false)
+                ||BuilderPlacementState.matches(flow,water)
+                ||!BuilderPlacementState.matches(air,flow)
+                ||!BuilderFluidObstruction.displaceable(flow,water)
+                ||!BuilderFluidObstruction.recheck(flow,water)
+                ||BuilderFluidObstruction.displaceable(water,water)
+                ||BuilderFluidObstruction.displaceable(Blocks.LAVA.defaultBlockState(),water)
                 ||!BuilderValidSkips.physics(piston,Blocks.REDSTONE_BLOCK.defaultBlockState())
                 ||BuilderValidSkips.physics(flow,Blocks.BUBBLE_COLUMN.defaultBlockState())
                 ||BuilderValidSkips.stalled(air,water,false)
@@ -97,7 +121,7 @@ public final class BuilderValidSkipGameTest {
                 ||BuilderValidSkips.physics(piston,Blocks.STONE_SLAB.defaultBlockState())){
             h.fail("Invalid exception policy");return;
         }
-        System.out.println("[VALID SKIP PASS] hopper, flowing water and piston motion; buttons, anvils, moss and slabs remain mandatory");
+        System.out.println("[VALID SKIP PASS] hopper and piston motion; water sources, buttons, anvils, moss and slabs remain mandatory");
         h.succeed();
     }
 }

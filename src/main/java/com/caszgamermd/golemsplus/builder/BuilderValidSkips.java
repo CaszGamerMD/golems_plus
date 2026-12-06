@@ -7,13 +7,11 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /** Explicitly accepted exceptions, not a blanket unsupported-block filter.
  * Air attachments are accepted only after the planner's stalled recovery.
  * Transient piston movement never authorizes replacing a slab or other
- * unrelated structure. Ordinary water may remain flowing; bubble columns
- * and waterlogged hosts retain their original requirements. */
+ * unrelated structure. Required water sources, bubble columns and
+ * waterlogged hosts must retain their original fluid requirements. */
 public final class BuilderValidSkips {
     private BuilderValidSkips(){}
     public static boolean physics(BlockState actual,BlockState expected){
-        if(expected.is(Blocks.WATER)&&expected.getFluidState().isSource())
-            return actual.is(Blocks.WATER)&&!actual.getFluidState().isSource();
         if(!actual.is(Blocks.MOVING_PISTON))return false;
         if(expected.is(Blocks.REDSTONE_BLOCK))return true;
         if(!expected.is(Blocks.PISTON)&&!expected.is(Blocks.STICKY_PISTON))return false;

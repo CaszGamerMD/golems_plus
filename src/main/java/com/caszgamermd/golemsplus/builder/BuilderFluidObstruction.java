@@ -13,6 +13,9 @@ public final class BuilderFluidObstruction {
         // Wet coral replaces water atomically without a dry intermediate.
         // It may not replace lava or an unrelated waterlogged solid.
         if(BuilderWaterPass.livingWetCoral(desired))return actual.is(Blocks.WATER);
+        // Upgrade an exact planned water cell atomically using the real
+        // reusable bucket. Never clear it to air and let it refill as flow.
+        if(missingWaterSource(actual,desired))return true;
         return (actual.is(Blocks.WATER)||actual.is(Blocks.LAVA))
                 &&!desired.isAir()&&desired.getFluidState().isEmpty();
     }
@@ -35,13 +38,17 @@ public final class BuilderFluidObstruction {
                 &&(desired.is(Blocks.GLOW_LICHEN)||desired.is(Blocks.REDSTONE_WALL_TORCH)
                     ||desired.is(Blocks.REDSTONE_TORCH)||desired.is(Blocks.REDSTONE_WIRE));
     }
+    public static boolean missingWaterSource(BlockState actual,BlockState desired){
+        return desired.is(Blocks.WATER)&&desired.getFluidState().isSource()
+                &&actual.is(Blocks.WATER)&&!actual.getFluidState().isSource();
+    }
     public static boolean waterObstruction(BlockState actual,BlockState desired){
         return !desired.isAir()&&desired.getFluidState().isEmpty()
                 &&(actual.is(Blocks.WATER)||actual.is(Blocks.BUBBLE_COLUMN)
                     ||actual.getBlock()==desired.getBlock()&&!actual.getFluidState().isEmpty());
     }
     public static boolean recheck(BlockState actual,BlockState desired){
-        return waterObstruction(actual,desired)
+        return waterObstruction(actual,desired)||missingWaterSource(actual,desired)
                 ||deferable(desired)&&actual.isAir();
     }
 }
