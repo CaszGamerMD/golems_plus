@@ -9,6 +9,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Locality ranking must never override physical frontier safety. */
 final class BuilderConstructionLocalityTest {
+    @Test void singleProbeSortMatchesStablePriorityPasses(){
+        var random=new java.util.Random(12345);
+        var original=new ArrayList<BuilderConstructionPlanner.ProbeRank>();
+        for(int i=0;i<500;i++)original.add(new BuilderConstructionPlanner.ProbeRank(
+                random.nextInt(2),random.nextInt(5),random.nextInt(2),
+                random.nextInt(2),random.nextInt(4),random.nextInt(100),
+                -random.nextInt(5),i));
+        java.util.Collections.shuffle(original,random);
+        var old=new ArrayList<>(original);
+        old.sort(java.util.Comparator.comparingInt(BuilderConstructionPlanner.ProbeRank::tier)
+                .thenComparingDouble(BuilderConstructionPlanner.ProbeRank::distance)
+                .thenComparingInt(BuilderConstructionPlanner.ProbeRank::negativeContacts)
+                .thenComparingInt(BuilderConstructionPlanner.ProbeRank::index));
+        old.sort(java.util.Comparator.comparingInt(BuilderConstructionPlanner.ProbeRank::stock));
+        old.sort(java.util.Comparator.comparingInt(BuilderConstructionPlanner.ProbeRank::attachment));
+        old.sort(java.util.Comparator.comparingLong(BuilderConstructionPlanner.ProbeRank::locality));
+        old.sort(java.util.Comparator.comparingInt(BuilderConstructionPlanner.ProbeRank::wet));
+        original.sort(java.util.Comparator.naturalOrder());
+        assertEquals(old,original);
+    }
+
     @Test void localNeighborhoodWinsUnlessClosureRiskIsHigh(){
         assertTrue(BuilderConstructionPlanner.localityRank(4,0)
                 <BuilderConstructionPlanner.localityRank(900,0));

@@ -160,6 +160,33 @@ public final class BuilderBuildService {
         boolean lookaheadFinished;
         boolean fastFollowup;
         int groupPlacements,groupPoseMoves,groupChain;
+        UUID metricJob;
+        long metricTick=-1,metricTicks,metricUnclaimedTicks,metricPlacements,metricSupplyAttempts;
+        double metricX,metricY,metricZ,metricDistance;
+        void sampleMovement(UUID job,long tick,double x,double y,double z,boolean claimed){
+            if(!java.util.Objects.equals(metricJob,job)){
+                metricJob=job;metricTick=-1;
+                metricTicks=metricUnclaimedTicks=metricPlacements=metricSupplyAttempts=0;
+                metricDistance=0;
+            }
+            if(metricTick==tick)return;
+            if(metricTick==tick-1){
+                double dx=x-metricX,dy=y-metricY,dz=z-metricZ;
+                double distance=dx*dx+dy*dy+dz*dz;
+                if(distance>0)metricDistance+=Math.sqrt(distance);
+                metricTicks++;
+                if(!claimed)metricUnclaimedTicks++;
+            }
+            metricTick=tick;metricX=x;metricY=y;metricZ=z;
+        }
+        String movementSummary(){
+            return " | movementSamples="+metricTicks+" unclaimedSamples="+metricUnclaimedTicks
+                    +" movedBlocks="+Math.round(metricDistance*10)/10.0
+                    +" physicalPlacements="+metricPlacements
+                    +" blocksMovedPer100="+(metricPlacements==0?"n/a":
+                        String.valueOf(Math.round(metricDistance*1000/metricPlacements)/10.0))
+                    +" supplyAttempts="+metricSupplyAttempts;
+        }
         net.minecraft.world.phys.Vec3 groupAnchor;
         // A completed or idle-layer Builder must PHYSICALLY reach OnSite
         // before another rooftop rescue assignment may recruit it.
@@ -175,6 +202,7 @@ public final class BuilderBuildService {
          * A mere successful detour does not reset this limit: it could
          * otherwise send a blocked worker in circles indefinitely. */
         void notePhysicalPlacement(){
+            metricPlacements++;
             alternateSideAttempts=0;
             alternateSideRequested=false;
             alternateSideTarget=null;
@@ -365,7 +393,7 @@ public final class BuilderBuildService {
                 depot.getY()+.5,depot.getZ()+.5);
         long now=level.getGameTime();
         if(activity.supplyTripStarted<0){
-            activity.supplyTripStarted=now;activity.supplyTrips++;
+            activity.supplyTripStarted=now;activity.supplyTrips++;activity.metricSupplyAttempts++;
         }
         if(activity.supplyProgressTick<0||distance<activity.bestSupplyDistance-1){
             activity.supplyProgressTick=now;
@@ -1358,6 +1386,13 @@ public final class BuilderBuildService {
             table.setProblem("Unrecognized Builder Golem near workstation");
             return;
         }
+        // Sample real motion once per active server tick without any
+        // new world queries, routes, packets, or saved progress changes.
+        var measured=workerActions.get(worker);
+        if(measured!=null&&table.activeOrder()!=null&&table.phase()!=WorkerPhase.PAUSED
+                &&table.phase()!=WorkerPhase.COMPLETE)
+            measured.sampleMovement(table.activeOrder(),level.getGameTime(),
+                    worker.getX(),worker.getY(),worker.getZ(),table.claimedStep(worker.getUUID())>=0);
         // Do not let teammates close an emergency opening or replace the loan.
         if(BuilderEmergencyEscape.active(worker)||BuilderEmergencyEscape.crewHolding(level,worker))return;
         // A placement evacuation must precede crew recovery, even when
@@ -3368,6 +3403,7 @@ public final class BuilderBuildService {
                             level,worker,table,plan.steps(),zone)
                     +" | scan="+BuilderConstructionPlanner.scanStatus(worker)
                     +" | claimTrace="+table.builderClaimDebug(worker.getUUID())
+                    +(action==null?"":action.movementSummary())
                     +" | "+table.problem();
             var current=plan.steps().get(index);
             BlockPos target=new BlockPos(current.x(),current.y(),current.z());
@@ -3395,6 +3431,7 @@ public final class BuilderBuildService {
                     +" | gravity="+(!worker.isNoGravity())
                     +" | sneaking="+worker.isShiftKeyDown()
                     +" | climb="+BuilderScaffolding.debugClimb(worker)
+                    +(action==null?"":action.movementSummary())
                     +" | depot="+(table.builderUnloadingStorage()==null
                             ?"unlinked":table.builderUnloadingStorage().toShortString());
         }catch(Exception error){

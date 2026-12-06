@@ -327,6 +327,21 @@ public final class BuilderConstructionPlanner {
         long band=(long)(Math.sqrt(distanceSquared)/8.0);
         return (closureRisk>=2?1L<<32:0L)+band;
     }
+    /** Lexicographic equivalent of the previous five stable sorts.
+     * Compute expensive state classification and distance once per cell. */
+    record ProbeRank(int wet,long locality,int attachment,int stock,int tier,
+            double distance,int negativeContacts,int index) implements Comparable<ProbeRank>{
+        @Override public int compareTo(ProbeRank b){
+            int c=Integer.compare(wet,b.wet);if(c!=0)return c;
+            c=Long.compare(locality,b.locality);if(c!=0)return c;
+            c=Integer.compare(attachment,b.attachment);if(c!=0)return c;
+            c=Integer.compare(stock,b.stock);if(c!=0)return c;
+            c=Integer.compare(tier,b.tier);if(c!=0)return c;
+            c=Double.compare(distance,b.distance);if(c!=0)return c;
+            c=Integer.compare(negativeContacts,b.negativeContacts);if(c!=0)return c;
+            return Integer.compare(index,b.index);
+        }
+    }
     static void orderConnectedFront(List<Integer> pending,
             List<BuilderConstructionPlan.Step> steps,
             Map<Integer,Integer> contacts,Map<Integer,Integer> risks,
@@ -638,32 +653,29 @@ public final class BuilderConstructionPlanner {
         BlockPos last=afterPlacement==null?lastPlaced.get(worker):afterPlacement;
         if(last!=null&&last.getY()!=y)last=null;
         BlockPos anchor=last==null?worker.blockPosition():last;
-        orderConnectedFront(pending,steps,contacts,closureRisks,anchor);
-        // Prefer real inventory, but preserve connected-front ordering
-        // within each group. A periodic ordinary scan still explores
-        // missing-material cells and inaccessible stocked alternatives.
+        // One cached inventory lookup per material per scan. Pouches
+        // may contain shulkers; counting the same item for every cell is
+        // avoidable while the server-thread scan is read-only.
         var stocked=new java.util.HashSet<Integer>();
+        var stockByItem=new java.util.HashMap<net.minecraft.world.item.Item,Boolean>();
         for(int idx:pending){
             var item=BuilderMaterialNetwork.required(steps.get(idx));
-            if(item==null||worker.carriedCount(item)>0)stocked.add(idx);
+            if(item==null||stockByItem.computeIfAbsent(item,i->worker.carriedCount(i)>0))
+                stocked.add(idx);
         }
-        if(!stocked.isEmpty()&&stocked.size()<pending.size()
-                &&(lookahead||Math.floorMod(world.getGameTime()/5,4)!=0))
-            pending.sort(java.util.Comparator.comparingInt(idx->stocked.contains(idx)?0:1));
-        // Rare end rods should get an early physical work-pose probe while
-        // this layer is still open. This never forbids other work.
-        pending.sort(java.util.Comparator.comparingInt(idx->
-                earlyAttachment(steps.get(idx).encodedState())?0:1));
-        // After a confirmed placement, exhaust nearby safe neighborhoods
-        // before chasing stocked or connected cells across the entire zone.
-        // Within each band, existing attachment and stock preferences hold.
-        pending.sort(java.util.Comparator.comparingLong(idx->localityRank(
-                stepDistanceSquared(steps.get(idx),anchor),closureRisks.getOrDefault(idx,0))));
-        // Soft dry-first preference, never an additional eligibility gate.
-        // Keep the rotating search window: safe water remains available
-        // when dry candidates are inaccessible or the crew is idle.
-        pending.sort(java.util.Comparator.comparingInt(idx->
-                BuilderWaterNeighborhood.releasesWater(steps.get(idx))?1:0));
+        boolean prioritizeStock=!stocked.isEmpty()&&stocked.size()<pending.size()
+                &&(lookahead||Math.floorMod(world.getGameTime()/5,4)!=0);
+        var ranks=new java.util.HashMap<Integer,ProbeRank>();
+        for(int idx:pending){
+            var step=steps.get(idx);
+            int touch=contacts.getOrDefault(idx,0),risk=closureRisks.getOrDefault(idx,0);
+            double distance=stepDistanceSquared(step,anchor);
+            ranks.put(idx,new ProbeRank(BuilderWaterNeighborhood.releasesWater(step)?1:0,
+                    localityRank(distance,risk),earlyAttachment(step.encodedState())?0:1,
+                    prioritizeStock&&!stocked.contains(idx)?1:0,frontierTier(touch,risk),
+                    distance,-touch,idx));
+        }
+        pending.sort(java.util.Comparator.comparing(ranks::get));
         Choice best=null;
         int bestWet=Integer.MAX_VALUE;
         long bestLocality=Long.MAX_VALUE;
