@@ -252,7 +252,30 @@ public final class BuilderFlight {
                 if(next.getX()<minX||next.getX()>maxX||next.getY()<minY||next.getY()>maxY||next.getZ()<minZ||next.getZ()>maxZ)continue;
                 double g=node.cost()+1;
                 if(g>=cost.getOrDefault(next,Double.POSITIVE_INFINITY))continue;
-                if(!passable.computeIfAbsent(next,k->clear(level,worker,gridFeet(k,offset)))||!sweep(level,worker,gridFeet(at,offset),gridFeet(next,offset)))continue;
+                // In creative flight the swept body contains the complete
+                // destination body. A successful sweep therefore already
+                // proves its block/lava clearance. Keep the separate endpoint
+                // loaded/world-border check, and memoize blocked endpoints
+                // after failed edges so other neighbors do not recheck them.
+                Vec3 nextFeet=gridFeet(next,offset);
+                Boolean known=passable.get(next);
+                if(Boolean.FALSE.equals(known))continue;
+                Vec3 currentFeet=gridFeet(at,offset);
+                if(known==null&&creative(worker)){
+                    if(!loaded(level,body(worker,nextFeet))){
+                        passable.put(next,false);continue;
+                    }
+                    if(!sweep(level,worker,currentFeet,nextFeet)){
+                        passable.put(next,clear(level,worker,nextFeet));continue;
+                    }
+                    passable.put(next,true);
+                }else{
+                    if(known==null){
+                        known=clear(level,worker,nextFeet);
+                        passable.put(next,known);
+                    }
+                    if(!known||!sweep(level,worker,currentFeet,nextFeet))continue;
+                }
                 cost.put(next,g);parent.put(next,at);queue.add(new AirNode(next,g,g+1.35*gridFeet(next,offset).distanceTo(to)));
             }
         }
