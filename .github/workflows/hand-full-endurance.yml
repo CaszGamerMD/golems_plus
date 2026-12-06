@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Compare bounded relay route searches and fair final repair scheduling.
+  # Measure blocked endpoint rejection and short-lived exact grid-route misses.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
