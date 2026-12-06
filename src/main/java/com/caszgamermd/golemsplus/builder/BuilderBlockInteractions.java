@@ -118,6 +118,12 @@ public final class BuilderBlockInteractions {
         // can be unfinished, absent, or too far away in a decorative build.
         // Preserve the species and waterlogging; only prevent leaf decay.
         if(id.endsWith("_leaves"))neutral=set(neutral,"persistent","true");
+        if(id.equals("creaking_heart")){
+            // Pay for a real crafted heart and let vanilla activate it
+            // when the surrounding logs and world conditions are right.
+            neutral=set(neutral,"natural","false");
+            neutral=set(neutral,"creaking_heart_state","uprooted");
+        }
         // Live redstone energy is NOT a property a Builder can choose by
         // holding a powered item. Start with an unpowered wire/rail/device
         // and let real placed neighbors propagate signals afterward.

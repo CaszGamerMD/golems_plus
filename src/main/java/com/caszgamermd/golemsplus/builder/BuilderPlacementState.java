@@ -109,6 +109,14 @@ public final class BuilderPlacementState {
                     ||name.equals("open")
                     ||(id.endsWith("copper_bulb")&&name.equals("lit"))
                     ||(id.equals("crafter")&&(name.equals("triggered")||name.equals("crafting")))
+                    // Heart activity follows its pale-oak surroundings
+                    // and time of day, not a paid item's configuration.
+                    ||(id.equals("creaking_heart")&&name.equals("creaking_heart_state"))
+                    // A crafted heart must not acquire natural provenance
+                    // merely because the saved schematic was generated.
+                    ||(id.equals("creaking_heart")&&name.equals("natural")
+                        &&Boolean.FALSE.equals(actual.getValue(property))
+                        &&Boolean.TRUE.equals(schematic.getValue(property)))
                     ||((actual.is(Blocks.PISTON)||actual.is(Blocks.STICKY_PISTON))
                         &&name.equals("extended"))
                     ||(id.endsWith("_leaves")&&name.equals("distance"))

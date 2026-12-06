@@ -98,10 +98,13 @@ public final class BuilderBlockResolver {
         boolean vanillaHead=id.equals("minecraft:zombie_head")||id.equals("minecraft:player_head")
                 ||id.equals("minecraft:skeleton_skull")||id.equals("minecraft:wither_skeleton_skull")
                 ||id.equals("minecraft:creeper_head")||id.equals("minecraft:dragon_head")||id.equals("minecraft:piglin_head");
+        // A crafted heart is a real survival item. Import the block only,
+        // never its linked entity or block-entity data.
+        boolean vanillaHeart=id.equals("minecraft:creaking_heart");
         if((item==Items.AIR && !(expectedOnly&&id.equals("minecraft:piston_head")))
                 || block instanceof EntityBlock
                 &&!sign&&!vanillaComparator&&!vanillaDaylightDetector
-                &&!vanillaBed&&!vanillaContainer&&!vanillaHead)return null;
+                &&!vanillaBed&&!vanillaContainer&&!vanillaHead&&!vanillaHeart)return null;
         // The constructor groups each valid double-plant, door and bed
         // pair into one claimed item-backed job. Neither companion is a
         // stand-alone material, and crops/fire/portals still require

@@ -12,6 +12,43 @@ import net.minecraft.world.level.block.state.BlockState;
  * this is NOT a test that fakes the requested state with setBlock. */
 public final class BuilderBlockInteractionsGameTest {
     @GameTest(maxTicks=20,skyAccess=true)
+    public void craftedCreakingHeartIsPaidAndRecognizesLiveState(GameTestHelper h){
+        var rotation=BuildSite.Rotation.NONE;
+        var mirror=BuildSite.Mirror.NONE;
+        String encoded="minecraft:creaking_heart[axis=y,creaking_heart_state=dormant,natural=false]";
+        var resolved=BuilderBlockResolver.resolve(encoded,rotation,mirror);
+        var expected=BuilderBlockResolver.expectedState(encoded,rotation,mirror);
+        var schematic=new LitematicFileReader.Schematic("heart",
+                java.util.List.of(new LitematicFileReader.Block(0,0,0,encoded)),Map.of(encoded,1L));
+        var plan=BuilderConstructionPlan.create(schematic,new BuildSite(0,64,0,rotation,mirror));
+        if(resolved==null||expected==null||resolved.item()!=net.minecraft.world.item.Items.CREAKING_HEART
+                ||plan.steps().size()!=1||!plan.unsupported().isEmpty()
+                ||!Long.valueOf(1).equals(plan.required().get("minecraft:creaking_heart"))){
+            h.fail("Creaking heart must be a paid supported block");return;
+        }
+        var placed=BuilderBlockInteractions.placementState(resolved.state());
+        var uprooted=BuilderBlockResolver.expectedState(
+                "minecraft:creaking_heart[axis=y,creaking_heart_state=uprooted,natural=false]",rotation,mirror);
+        var wrongAxis=BuilderBlockResolver.expectedState(
+                "minecraft:creaking_heart[axis=x,creaking_heart_state=uprooted,natural=false]",rotation,mirror);
+        var natural=BuilderBlockResolver.expectedState(
+                "minecraft:creaking_heart[axis=y,creaking_heart_state=dormant,natural=true]",rotation,mirror);
+        if(uprooted==null||wrongAxis==null||natural==null||!placed.equals(uprooted)
+                ||!BuilderPlacementState.matches(placed,expected)
+                ||!BuilderPlacementState.matches(placed,natural)
+                ||BuilderPlacementState.matches(wrongAxis,expected)
+                ||BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),expected)){
+            h.fail("Heart verification must ignore live activity but require the correct axis");return;
+        }
+        var pos=h.absolutePos(new BlockPos(3,3,3));
+        h.getLevel().setBlock(pos,placed,3);
+        if(!BuilderPlacementState.matches(h.getLevel().getBlockState(pos),expected)){
+            h.fail("Real placed heart was not recognized");return;
+        }
+        h.succeed();
+    }
+
+    @GameTest(maxTicks=20,skyAccess=true)
     public void unpairedExtendedPistonsArePaidRetractedPlacements(GameTestHelper h){
         var rotation=BuildSite.Rotation.NONE;
         var mirror=BuildSite.Mirror.NONE;
