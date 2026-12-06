@@ -1,0 +1,45 @@
+name: Ender Golem physical relay
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/EnderGolem*.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderSupplyInventory.java'
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/EnderGolemRelayGameTest.java'
+      - '.github/workflows/ender-relay.yml'
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Isolate physical relay test
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.EnderGolemRelayGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+      - name: Test flight and conservation
+        run: |
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/ender-relay.log"
+          grep -F '[ENDER RELAY PASS]' "$RUNNER_TEMP/ender-relay.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ender-relay-log
+          path: ${{ runner.temp }}/ender-relay.log

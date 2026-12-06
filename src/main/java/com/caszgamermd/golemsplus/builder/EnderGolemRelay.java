@@ -31,6 +31,7 @@ public final class EnderGolemRelay {
     }
     private static BuilderGolem available(ServerLevel level,BuilderGolem worker,WorkerStationBlockEntity table){
         if(!active(table)||worker.isEnderRelay()||!BuilderFlight.creative(worker)
+                ||!table.builderWorkerIds().contains(worker.getUUID())
                 ||!table.getBlockPos().equals(worker.home())
                 ||!java.util.Objects.equals(table.owner(),worker.owner()))return null;
         var relay=linked(level,table);
