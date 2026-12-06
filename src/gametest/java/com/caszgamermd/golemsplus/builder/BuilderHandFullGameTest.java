@@ -768,7 +768,7 @@ public final class BuilderHandFullGameTest {
                     var planned=new java.util.HashMap<BlockPos,BlockState>();
                     for(var e:expected)planned.put(e.pos(),e.state());
                     var pistonSummary=new java.util.TreeMap<String,Integer>();
-                    int pistonSamples=0;
+                    int pistonSamples=0,verifiedShiftCells=0;
                     for(var e:expected){
                         var actual=level.getBlockState(e.pos());
                         if(BuilderPlacementState.matches(actual,e.state())||validSkips.contains(e.pos())||BuilderValidSkips.physics(actual,e.state())
@@ -779,6 +779,7 @@ public final class BuilderHandFullGameTest {
                         if(e.pos().getY()-origin.getY()<=highestTouched){
                             var evidence=pistonEvidence(level,e.pos(),e.state(),planned);
                             pistonSummary.merge("layer="+sourceLayer+" "+e.state()+" "+evidence.classification(),1,Integer::sum);
+                            if(evidence.verifiedShift())verifiedShiftCells++;
                             if(pistonSamples++<150)System.out.println("[HAND MISSING PISTON CHECK] layer="+sourceLayer
                                     +" pos="+e.pos()+" expected="+e.state()+" actual="+actual
                                     +" classification="+evidence.classification()+" livePistons="+evidence.live()
@@ -787,6 +788,12 @@ public final class BuilderHandFullGameTest {
                         }
                     }
                     System.out.println("[HAND FULL MISSING SUMMARY] "+missing);
+                    // Distinguish strict coordinate fidelity from the
+                    // planner's existing exact piston-shift proof. Keep the
+                    // original PASS threshold and missing-state report intact.
+                    System.out.println("[HAND VERIFIED SHIFT ACCOUNTING] verified="+verifiedShiftCells
+                            +" unresolvedAfterShiftProof="+(expected.size()-correct-verifiedShiftCells)
+                            +" strictCorrect="+correct+" total="+expected.size());
                     System.out.println("[HAND MISSING PISTON SUMMARY] reached-layer mismatches="+pistonSamples+" classifications="+pistonSummary);
                     // Sample only at the terminal audit, not during construction.
                     var waterAudit=new BuilderWaterNeighborhood(finalPlan.steps());

@@ -331,6 +331,7 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         }
         if(level() instanceof ServerLevel server){
             BuilderChunkTickets.track(server,this);
+            BuilderBuildService.samplePhysicalMovement(server,this);
             // Scaffold/rope physics owns vertical travel; A* owns walking.
             if(!flying&&!scaffolding&&!grappling&&!precisionYield&&!centering)
                 com.caszgamermd.golemsplus.worker.WorkerNavigation.tick(server,this);

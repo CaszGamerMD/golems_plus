@@ -1377,6 +1377,16 @@ public final class BuilderBuildService {
         }
         return true;
     }
+    /** Called from the actual entity tick, not the staggered AI callback. */
+    static void samplePhysicalMovement(ServerLevel level,BuilderGolem worker){
+        var measured=workerActions.get(worker);
+        if(measured==null||!level.hasChunkAt(worker.home()))return;
+        if(level.getBlockEntity(worker.home()) instanceof WorkerStationBlockEntity table
+                &&table.activeOrder()!=null&&table.phase()!=WorkerPhase.PAUSED
+                &&table.phase()!=WorkerPhase.COMPLETE)
+            measured.sampleMovement(table.activeOrder(),level.getGameTime(),
+                    worker.getX(),worker.getY(),worker.getZ(),table.claimedStep(worker.getUUID())>=0);
+    }
     public static void tick(ServerLevel level,BuilderGolem worker){
         BlockPos home=worker.home();
         if(worker.owner()==null||!level.hasChunkAt(home))return;
@@ -1397,13 +1407,6 @@ public final class BuilderBuildService {
             table.setProblem("Unrecognized Builder Golem near workstation");
             return;
         }
-        // Sample real motion once per active server tick without any
-        // new world queries, routes, packets, or saved progress changes.
-        var measured=workerActions.get(worker);
-        if(measured!=null&&table.activeOrder()!=null&&table.phase()!=WorkerPhase.PAUSED
-                &&table.phase()!=WorkerPhase.COMPLETE)
-            measured.sampleMovement(table.activeOrder(),level.getGameTime(),
-                    worker.getX(),worker.getY(),worker.getZ(),table.claimedStep(worker.getUUID())>=0);
         // Do not let teammates close an emergency opening or replace the loan.
         if(BuilderEmergencyEscape.active(worker)||BuilderEmergencyEscape.crewHolding(level,worker))return;
         // A placement evacuation must precede crew recovery, even when
