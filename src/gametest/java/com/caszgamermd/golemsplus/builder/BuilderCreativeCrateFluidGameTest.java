@@ -52,17 +52,20 @@ public final class BuilderCreativeCrateFluidGameTest {
         var sticky=BuilderBlockResolver.resolve(
                 "minecraft:sticky_piston[extended=false,facing=north]",
                 BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
-        if(piston==null||sticky==null
+        var formerlyExtended=BuilderBlockResolver.resolve(
+                "minecraft:piston[extended=true,facing=up]",
+                BuildSite.Rotation.NONE,BuildSite.Mirror.NONE);
+        if(piston==null||sticky==null||formerlyExtended==null
+                ||!formerlyExtended.state().equals(piston.state())
                 ||piston.item()!=net.minecraft.world.item.Items.PISTON
                 ||sticky.item()!=net.minecraft.world.item.Items.STICKY_PISTON
                 ||piston.state().getValue(BlockStateProperties.FACING)!=Direction.UP
                 ||piston.state().getValue(BlockStateProperties.EXTENDED)
-                ||BuilderBlockResolver.resolve(
-                        "minecraft:piston[extended=true,facing=up]",
+                ||BuilderBlockResolver.resolve("minecraft:moving_piston",
                         BuildSite.Rotation.NONE,BuildSite.Mirror.NONE)!=null
                 ||BuilderBlockResolver.resolve("minecraft:piston_head",
                         BuildSite.Rotation.NONE,BuildSite.Mirror.NONE)!=null){
-            h.fail("Retracted piston state was rejected or moving piston allowed");
+            h.fail("Piston base normalization failed or generated piston part allowed");
             return;
         }
         h.setBlock(3,2,3,Blocks.STONE);

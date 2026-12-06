@@ -13,11 +13,11 @@ jobs:
     permissions:
       contents: write
     env:
-      SOURCE_SHA: 'be7b889e30c1c5356b84a07ba1c402976708659d'
+      SOURCE_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'be7b889e30c1c5356b84a07ba1c402976708659d'
+          ref: ${{ github.sha }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -42,7 +42,7 @@ jobs:
           cp "${jars[0]}" dist/golems-plus-0.3.58-dev-live-test.jar
           sha256sum dist/*.jar > dist/SHA256SUMS.txt
           printf '%s\n' "Source commit: $SOURCE_SHA" 'Fabric Minecraft: 26.2' \
-            'Live testing snapshot; refreshed Builder Planner, explicit height controls, duplicate import protection, debug page and basement scope fix. Compilation and unit tests passed; gameplay integration still has failures.' > dist/BUILD-INFO.txt
+            'Live testing snapshot; unpaired extended piston normalization and improved active-layer diagnostics. Gameplay and saved-job resume verification are separate from packaging.' > dist/BUILD-INFO.txt
           jar tf dist/*.jar > "$RUNNER_TEMP/golems-jar-contents.txt"
           grep -Fq 'com/caszgamermd/golemsplus/world/EnhancedScaffoldingBlock.class' "$RUNNER_TEMP/golems-jar-contents.txt"
           grep -Fq 'data/golems_plus/recipe/enhanced_scaffolding.json' "$RUNNER_TEMP/golems-jar-contents.txt"
@@ -67,7 +67,7 @@ jobs:
           gh release create "$tag" dist/*.jar dist/SHA256SUMS.txt dist/BUILD-INFO.txt \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
             --title "Golems Plus — live-test snapshot" \
-            --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes Builder Planner UI overhaul, diagnostics and basement scope fix. Compilation and unit tests passed; gameplay integration still has failures. Live-testing snapshot, not a stable release."
+            --notes "Fabric 26.2, mod 0.3.58-dev. Exact current behavior snapshot from commit ${SOURCE_SHA}. Includes extended piston placement fix and active-layer diagnostics. Gameplay and saved-job resume verification are separate from packaging. Live-testing snapshot, not a stable release."
       - name: Report package availability
         if: ${{ steps.publish_release.outcome == 'failure' }}
         run: |
