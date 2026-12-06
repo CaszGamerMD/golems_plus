@@ -50,6 +50,48 @@ public final class BuilderConstructionFrontierGameTest {
     }
 
     @GameTest(maxTicks=100,skyAccess=true)
+    public void placeableEnderWorkerLinksOnceWithoutTakingCrewSlot(GameTestHelper h){
+        floor(h);
+        ServerLevel world=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        BlockPos plannerPos=h.absolutePos(new BlockPos(0,2,0));
+        var table=(WorkerStationBlockEntity)world.getBlockEntity(plannerPos);
+        if(!table.claimIfUnowned(player.getUUID())
+                ||!table.setBuilderMaterialStorage(player.getUUID(),h.absolutePos(new BlockPos(1,2,0)))){
+            h.fail("Could not link real storage for Ender placement");return;
+        }
+        var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
+        var stack=new net.minecraft.world.item.ItemStack(WorksiteContent.ENDER_WORKER_ITEM,2);
+        player.setItemInHand(hand,stack);
+        var ground=h.absolutePos(new BlockPos(3,1,3));
+        var hit=new net.minecraft.world.phys.BlockHitResult(
+                net.minecraft.world.phys.Vec3.atCenterOf(ground).add(0,.5,0),
+                net.minecraft.core.Direction.UP,ground,false);
+        var context=new net.minecraft.world.item.context.UseOnContext(player,hand,hit);
+        WorksiteContent.ENDER_WORKER_ITEM.useOn(context);
+        int remaining=player.getAbilities().instabuild?2:1;
+        if(table.enderGolem()==null||!table.builderWorkerIds().isEmpty()
+                ||!(world.getEntity(table.enderGolem()) instanceof BuilderGolem relay)
+                ||!relay.enderRole()||!relay.blockPosition().equals(ground.above())
+                ||stack.getCount()!=remaining){
+            h.fail("Placed item did not create one linked Ender Golem outside crew");return;
+        }
+        var id=table.enderGolem();
+        var otherGround=h.absolutePos(new BlockPos(4,1,3));
+        var otherHit=new net.minecraft.world.phys.BlockHitResult(
+                net.minecraft.world.phys.Vec3.atCenterOf(otherGround).add(0,.5,0),
+                net.minecraft.core.Direction.UP,otherGround,false);
+        WorksiteContent.ENDER_WORKER_ITEM.useOn(
+                new net.minecraft.world.item.context.UseOnContext(player,hand,otherHit));
+        if(!id.equals(table.enderGolem())||stack.getCount()!=remaining){
+            h.fail("Duplicate relay placement consumed item or replaced link");return;
+        }
+        relay.discard();
+        System.out.println("[ENDER PLACEABLE PASS] worker item links once without crew slot");
+        h.succeed();
+    }
+
+    @GameTest(maxTicks=100,skyAccess=true)
     public void enderRelayDrawsFromRealOnSiteWithoutJoiningCrew(GameTestHelper h){
         floor(h);
         ServerLevel world=h.getLevel();
