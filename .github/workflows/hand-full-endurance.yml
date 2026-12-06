@@ -53,6 +53,20 @@ jobs:
           grep -F '[STICKY SHORT PULSE AUDIT PASS]' "$RUNNER_TEMP/hand-window.log"
           grep -F '[PERSISTENT LEAF PLACEMENT PASS]' "$RUNNER_TEMP/hand-window.log"
           grep -F '[PAID REDSTONE DEFER PASS]' "$RUNNER_TEMP/hand-window.log"
+      - name: Require exact HAND palette compatibility before physical run
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandPaletteAuditGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-palette.log"
+          grep -F '[HAND PALETTE PASS]' "$RUNNER_TEMP/hand-palette.log"
       - name: Isolate full physical construction test
         run: |
           python3 - <<'PY'
@@ -96,6 +110,7 @@ jobs:
           path: |
             ${{ runner.temp }}/hand-full.log
             ${{ runner.temp }}/hand-window.log
+            ${{ runner.temp }}/hand-palette.log
             ${{ runner.temp }}/hand-server.jfr
             ${{ runner.temp }}/hand-hot-methods.txt
             ${{ runner.temp }}/hand-hot-threads.txt
