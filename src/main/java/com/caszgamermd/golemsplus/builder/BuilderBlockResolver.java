@@ -101,16 +101,32 @@ public final class BuilderBlockResolver {
         // A crafted heart is a real survival item. Import the block only,
         // never its linked entity or block-entity data.
         boolean vanillaHeart=id.equals("minecraft:creaking_heart");
+        boolean vanillaMachine=java.util.Set.of("minecraft:furnace","minecraft:blast_furnace",
+                "minecraft:smoker","minecraft:brewing_stand","minecraft:crafter",
+                "minecraft:lectern","minecraft:beehive","minecraft:bee_nest",
+                "minecraft:campfire","minecraft:soul_campfire").contains(id);
+        boolean vanillaShulker=id.startsWith("minecraft:")&&
+                (id.equals("minecraft:shulker_box")||id.endsWith("_shulker_box"));
+        boolean vanillaBanner=id.startsWith("minecraft:")&&id.endsWith("_banner");
+        boolean wallHead=id.startsWith("minecraft:")&&
+                (id.endsWith("_wall_head")||id.endsWith("_wall_skull"));
+        if(wallHead||vanillaBanner&&id.endsWith("_wall_banner")){
+            var key=Identifier.tryParse(id.replace("_wall_head","_head")
+                    .replace("_wall_skull","_skull").replace("_wall_banner","_banner"));
+            if(key==null||!BuiltInRegistries.ITEM.containsKey(key))return null;
+            item=BuiltInRegistries.ITEM.getValue(key);
+        }
         if((item==Items.AIR && !(expectedOnly&&id.equals("minecraft:piston_head")))
                 || block instanceof EntityBlock
                 &&!sign&&!vanillaComparator&&!vanillaDaylightDetector
-                &&!vanillaBed&&!vanillaContainer&&!vanillaHead&&!vanillaHeart)return null;
+                &&!vanillaBed&&!vanillaContainer&&!vanillaHead&&!wallHead&&!vanillaHeart
+                &&!vanillaMachine&&!vanillaShulker&&!vanillaBanner)return null;
         // The constructor groups each valid double-plant, door and bed
         // pair into one claimed item-backed job. Neither companion is a
         // stand-alone material, and crops/fire/portals still require
         // their own future world-interaction handlers.
         if(id.endsWith("_crop")
-                ||id.contains("fire")&&!id.equals("minecraft:soul_fire")||id.contains("portal"))
+                ||id.equals("minecraft:fire")||id.contains("portal"))
             return null;
         // A normal/sticky piston is an ordinary one-item block while
         // retracted. Its extended state and detached moving/head blocks

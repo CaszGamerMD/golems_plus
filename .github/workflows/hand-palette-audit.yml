@@ -1,0 +1,54 @@
+name: HAND exact palette compatibility audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBlockResolver.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderConstructionPlan.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderPlacementState.java'
+      - 'src/main/java/com/caszgamermd/golemsplus/builder/BuilderBlockInteractions.java'
+      - 'src/gametest/java/com/caszgamermd/golemsplus/builder/BuilderHandPaletteAuditGameTest.java'
+      - '.github/workflows/hand-palette-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original fixture
+        run: echo "97638393d33ae4ba8c80ed3b59d2f9be2eabc8e79050ec01ad65771cabb54487  $HAND_SCHEMATIC" | sha256sum -c -
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Isolate exact palette audit
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('src/gametest/resources/fabric.mod.json')
+          d=json.loads(p.read_text())
+          d['entrypoints']['fabric-gametest']=['com.caszgamermd.golemsplus.builder.BuilderHandPaletteAuditGameTest']
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          PY
+      - name: Run actual registry and plan audit
+        run: |
+          set -o pipefail
+          gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-palette.log"
+          grep -F '[HAND PALETTE PASS]' "$RUNNER_TEMP/hand-palette.log"
+      - name: Report result
+        if: always()
+        run: grep -F '[HAND PALETTE SUMMARY]' "$RUNNER_TEMP/hand-palette.log" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hand-palette-audit
+          path: ${{ runner.temp }}/hand-palette.log

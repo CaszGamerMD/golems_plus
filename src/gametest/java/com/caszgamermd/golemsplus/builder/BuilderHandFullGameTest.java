@@ -431,22 +431,16 @@ public final class BuilderHandFullGameTest {
             if(below!=70857||cells.size()!=256584||farmland!=5064)
                 throw new IllegalStateException("Original floor scope mismatch below="+below+" retained="+cells.size()+" farmland="+farmland);
             if(origin.getY()+HEIGHT-1>=level.getMaxY())throw new IllegalStateException("World too short for full tower");
-            // Unsupported obtainable targets are explicitly retained in the
-            // report. Run the buildable remainder, but never mark the full
-            // HAND complete if any were omitted by this test-only policy.
+            // No test-only omissions: unsupported required blocks must
+            // fail before the expensive physical build begins.
             var omitted=new java.util.TreeMap<String,Integer>();
             var plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
                     BuilderPlacementSnapshot.encode("Full HAND",cells,List.of())),site,true);
-            for(int pass=0;pass<8&&!plan.unsupported().isEmpty();pass++){
-                var unsupported=plan.unsupported();
-                int before=cells.size();
-                cells.removeIf(b->{if(!unsupported.contains(b.state()))return false;
-                    omitted.merge(b.state(),1,Integer::sum);return true;});
-                if(cells.size()==before)break;
-                plan=BuilderConstructionPlan.create(BuilderPlacementSnapshot.decode(
-                        BuilderPlacementSnapshot.encode("Full HAND",cells,List.of())),site,true);
+            if(!plan.unsupported().isEmpty()){
+                for(var cell:cells)if(plan.unsupported().contains(cell.state()))
+                    omitted.merge(cell.state(),1,Integer::sum);
+                throw new IllegalStateException("HAND unsupported required states "+omitted);
             }
-            if(!plan.unsupported().isEmpty())throw new IllegalStateException("Unresolved unsupported states "+plan.unsupported());
             var expected=new ArrayList<Expected>();
             var perLayer=new int[HEIGHT];
             int flow=0,ignored=0;

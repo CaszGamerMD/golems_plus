@@ -109,6 +109,13 @@ public final class BuilderPlacementState {
                     ||name.equals("open")
                     ||(id.endsWith("copper_bulb")&&name.equals("lit"))
                     ||(id.equals("crafter")&&(name.equals("triggered")||name.equals("crafting")))
+                    // Inventory and live operation are not copied from
+                    // schematic block entities. Facing/variant stay exact.
+                    ||((id.equals("furnace")||id.equals("blast_furnace")||id.equals("smoker"))&&name.equals("lit"))
+                    ||((id.equals("beehive")||id.equals("bee_nest"))&&name.equals("honey_level"))
+                    ||(id.equals("brewing_stand")&&name.startsWith("has_bottle_"))
+                    ||(id.equals("lectern")&&name.equals("has_book"))
+                    ||((id.equals("campfire")||id.equals("soul_campfire"))&&name.equals("signal_fire"))
                     // Heart activity follows its pale-oak surroundings
                     // and time of day, not a paid item's configuration.
                     ||(id.equals("creaking_heart")&&name.equals("creaking_heart_state"))

@@ -131,7 +131,14 @@ public final class BuilderConstructionPlan {
             steps.add(new Step(world.x(),world.y(),world.z(),
                     encoded,item,ignored,companion));
             if(item!=null)quantities.merge(item,1L,Long::sum);
-            if(waterlogged&&resolved!=null){
+            // Before the exact fire-ID filter fix these live fire corals
+            // were unsupported and occupied ONE saved index. Their paid
+            // placement already includes water (the ordinary living coral
+            // path), so do not insert a redundant finishing index into
+            // existing HAND jobs.
+            boolean singleWetFireCoral=BuilderWaterPass.livingWetCoral(b.state())
+                    &&BuilderMultiblock.blockId(b.state()).startsWith("minecraft:fire_coral");
+            if(waterlogged&&resolved!=null&&!singleWetFireCoral){
                 steps.add(new Step(world.x(),world.y(),world.z(),
                         BuilderWaterPass.waterlog(b.state()),
                         ignored?null:BuilderWaterPass.WATER_BUCKET,ignored));

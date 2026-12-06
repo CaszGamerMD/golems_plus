@@ -124,6 +124,22 @@ public final class BuilderBlockInteractions {
             neutral=set(neutral,"natural","false");
             neutral=set(neutral,"creaking_heart_state","uprooted");
         }
+        // Empty real item-backed machines; never fabricate stored honey,
+        // fuel, bottles, books, crafting contents or active outputs.
+        if(id.equals("furnace")||id.equals("blast_furnace")||id.equals("smoker"))
+            neutral=set(neutral,"lit","false");
+        else if(id.equals("beehive")||id.equals("bee_nest"))
+            neutral=set(neutral,"honey_level","0");
+        else if(id.equals("brewing_stand"))
+            for(int i=0;i<3;i++)neutral=set(neutral,"has_bottle_"+i,"false");
+        else if(id.equals("lectern")){
+            neutral=set(neutral,"has_book","false");
+            neutral=set(neutral,"powered","false");
+        }else if(id.equals("crafter")){
+            neutral=set(neutral,"crafting","false");
+            neutral=set(neutral,"triggered","false");
+        }else if(id.equals("campfire")||id.equals("soul_campfire"))
+            neutral=set(neutral,"signal_fire","false");
         // Live redstone energy is NOT a property a Builder can choose by
         // holding a powered item. Start with an unpowered wire/rail/device
         // and let real placed neighbors propagate signals afterward.
