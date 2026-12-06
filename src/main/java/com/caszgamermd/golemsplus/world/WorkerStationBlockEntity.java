@@ -1398,20 +1398,20 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 }
             }
         }while(changed);
-        // Reopened paid coral can be the last ordinary phase while
-        // independent deferred repairs still exist. In that case put it
-        // behind the existing late queue instead of deadlocking the phase.
-        boolean paidCoralGroup=pending.stream().anyMatch(i->paidFullCoralRepair(steps.get(i),i));
+        // A reopened paid attachment or coral may be the last ordinary
+        // phase while independent deferred repairs still exist. Move it
+        // behind the existing late queue; never mark the repair complete.
+        boolean paidRepairGroup=pending.stream().anyMatch(i->paidDeferredRepair(steps.get(i),i));
         boolean independent=false;
         for(int i=builderCursor;i<steps.size();i++){
             if(!builderFinishedSteps.contains(i)&&!pending.contains(i)
-                    &&(lateFluidSteps.contains(i)==rotating||paidCoralGroup&&!rotating)
+                    &&(lateFluidSteps.contains(i)==rotating||paidRepairGroup&&!rotating)
                     &&!steps.get(i).ignorePlant()&&!com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(i).encodedState())){
                 independent=true;break;
             }
         }
         if(!independent)return false;
-        if(rotating||paidCoralGroup){
+        if(rotating||paidRepairGroup){
             for(int i:pending)if(lateRetryAttempts.getOrDefault(i,0)>=2)return false;
             int next=++lateRetrySequence;
             for(int i:pending){lateRetryRank.put(i,next);lateRetryAttempts.merge(i,1,Integer::sum);}
@@ -1435,12 +1435,12 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private boolean stallGroupCell(com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step step,int index){
         if(step.ignorePlant()||step.companion()!=null)return false;
         String state=step.encodedState();
-        // A full coral cell reopened by the physical audit was already
-        // constructed. An operating piston or enclosed wet machine can
+        // A coral or compact redstone cell reopened by the physical audit
+        // was already constructed. An operating or enclosed machine can
         // temporarily make its repair impossible. Rotate the paid repair
         // and its dependents, never an original unpaid structural cell.
         // The index remains unfinished and will be retried, not skipped.
-        if(paidFullCoralRepair(step,index))return true;
+        if(paidDeferredRepair(step,index))return true;
         return com.caszgamermd.golemsplus.builder.BuilderWaterPass.isWaterStep(state)
                 ||com.caszgamermd.golemsplus.builder.BuilderWaterPass.livingWetCoral(state)
                 ||com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(state)
@@ -1452,14 +1452,18 @@ public final class WorkerStationBlockEntity extends BlockEntity
                 ||state.startsWith("minecraft:redstone_wire[")||state.startsWith("minecraft:redstone_torch[")
                 ||state.startsWith("minecraft:redstone_wall_torch[")||state.startsWith("minecraft:tripwire[");
     }
-    private boolean paidFullCoralRepair(com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step step,int index){
+    private boolean paidDeferredRepair(com.caszgamermd.golemsplus.builder.BuilderConstructionPlan.Step step,int index){
         String state=step.encodedState();
         return completedRepairAttempts.containsKey(index)
                 && (state.equals("minecraft:tube_coral_block")
                     ||state.equals("minecraft:brain_coral_block")
                     ||state.equals("minecraft:bubble_coral_block")
                     ||state.equals("minecraft:fire_coral_block")
-                    ||state.equals("minecraft:horn_coral_block"));
+                    ||state.equals("minecraft:horn_coral_block")
+                    ||state.startsWith("minecraft:redstone_wall_torch[")
+                    ||state.startsWith("minecraft:redstone_torch[")
+                    ||state.startsWith("minecraft:repeater[")
+                    ||state.startsWith("minecraft:comparator["));
     }
     /** Audit actual completed cells when the remaining pass stalls. Reopen
      * only missing, washed-out or uncommissioned paid work; never mark a
