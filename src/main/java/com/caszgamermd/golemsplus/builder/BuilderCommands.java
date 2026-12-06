@@ -28,6 +28,9 @@ public final class BuilderCommands {
                         .executes(ctx->inspect(ctx.getSource().getPlayerOrException(),
                                 StringArgumentType.getString(ctx,"filename")))))
                 .then(Commands.literal("status").executes(ctx->status(ctx.getSource().getPlayerOrException())))
+                .then(Commands.literal("ender")
+                    .then(Commands.literal("spawn").executes(ctx->ender(ctx.getSource().getPlayerOrException(),false)))
+                    .then(Commands.literal("remove").executes(ctx->ender(ctx.getSource().getPlayerOrException(),true))))
                 .then(Commands.literal("preview").executes(ctx->preview(ctx.getSource().getPlayerOrException())))
                 .then(Commands.literal("start").executes(ctx->start(ctx.getSource().getPlayerOrException())))
                 .then(Commands.literal("pause").executes(ctx->pause(ctx.getSource().getPlayerOrException())))
@@ -62,6 +65,14 @@ public final class BuilderCommands {
                         table=station;
                 }
         return table;
+    }
+    private static int ender(ServerPlayer player,boolean remove){
+        var table=nearest(player);
+        if(table==null||!player.getAbilities().instabuild){
+            player.sendSystemMessage(Component.literal("Experimental Ender Golem: creative mode near your owned Builder Planner required."));
+            return 0;
+        }
+        return EnderSupplyRelay.configure((net.minecraft.server.level.ServerLevel)player.level(),player,table,remove);
     }
     private static int status(ServerPlayer player) {
         var table=nearest(player);

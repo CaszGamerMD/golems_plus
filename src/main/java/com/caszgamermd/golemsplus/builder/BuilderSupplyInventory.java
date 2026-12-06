@@ -329,7 +329,7 @@ public final class BuilderSupplyInventory {
                 &&!BuilderFlight.enabled(worker)&&(BuilderScaffolding.descendForTravel(level,worker,table)
                     ||BuilderGrappleAccess.rappelForTravel(level,worker,table)))
             return LoadStatus.MOVING;
-        if(BuilderReturnService.approach(level,worker,depot,.83))
+        if(EnderSupplyRelay.approachForRefill(level,worker,table,depot))
             return LoadStatus.MOVING;
         worker.organizeToolBelt();
         Map<String,Integer> materials=new LinkedHashMap<>();
@@ -670,7 +670,7 @@ public final class BuilderSupplyInventory {
                         &&!BuilderFlight.enabled(worker)&&(BuilderScaffolding.descendForTravel(level,worker,table)
                     ||BuilderGrappleAccess.rappelForTravel(level,worker,table)))
                     return LoadStatus.MOVING;
-                if(BuilderReturnService.approach(level,worker,depot,.83))
+                if(EnderSupplyRelay.approachForRefill(level,worker,table,depot))
                     return LoadStatus.MOVING;
                 drawFromSources(table,worker,requested,needed);
             }

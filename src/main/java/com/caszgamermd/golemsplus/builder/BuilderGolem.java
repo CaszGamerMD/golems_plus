@@ -64,6 +64,7 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
     public void setPropellerEnabled(boolean enabled){propellerEnabled=enabled;}
     public boolean propellerSpinning(){return entityData.get(PROPELLER);}
     public void setPropellerSpinning(boolean spinning){entityData.set(PROPELLER,spinning);}
+    public boolean enderRole(){return getType()==com.caszgamermd.golemsplus.world.WorksiteContent.ENDER_GOLEM;}
     public boolean deliveryRole(){return entityData.get(COURIER);}
     public void setDeliveryRole(boolean active){
         if(deliveryRole()!=active)entityData.set(COURIER,active);
@@ -310,6 +311,11 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         }
         if(BuilderFlight.creative(this))setNoGravity(true);
         super.tick();
+        // The Ender relay is not a construction worker, courier, or idle crew member.
+        if(enderRole()){
+            if(level() instanceof ServerLevel server)EnderSupplyRelay.tick(server,this);
+            return;
+        }
         // Also covers Golems created with a spawn egg, command or an older save.
         if(tickCount==1){
             ProfessionGolemNames.ensureNamed(this,ProfessionGolemNamePool.Profession.BUILDER);

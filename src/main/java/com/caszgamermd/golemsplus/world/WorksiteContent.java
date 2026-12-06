@@ -53,7 +53,7 @@ public final class WorksiteContent {
     public static BlockEntityType<WorkerStationBlockEntity> STATION_ENTITY;
     public static MenuType<WorkerStationMenu> STATION_MENU;
     public static EntityType<TraderGolem> TRADER_GOLEM;
-    public static EntityType<BuilderGolem> BUILDER_GOLEM;
+    public static EntityType<BuilderGolem> BUILDER_GOLEM, ENDER_GOLEM;
     public static EntityType<BeekeeperGolem> BEEKEEPER_GOLEM;
     public static EntityType<ChefGolem> CHEF_GOLEM;
     public static EntityType<FisherGolem> FISHER_GOLEM;
@@ -245,6 +245,12 @@ public final class WorksiteContent {
                 EntityType.Builder.<BuilderGolem>of(BuilderGolem::new,MobCategory.MISC)
                         .sized(.65f,1.25f).build(builderKey));
         FabricDefaultAttributeRegistry.register(BUILDER_GOLEM,BuilderGolem.attributes());
+        ResourceKey<EntityType<?>> enderKey=ResourceKey.create(Registries.ENTITY_TYPE,
+                GolemsPlus.id("ender_golem"));
+        ENDER_GOLEM=Registry.register(BuiltInRegistries.ENTITY_TYPE,enderKey,
+                EntityType.Builder.<BuilderGolem>of(BuilderGolem::new,MobCategory.MISC)
+                        .sized(.65f,1.25f).build(enderKey));
+        FabricDefaultAttributeRegistry.register(ENDER_GOLEM,BuilderGolem.attributes());
         ResourceKey<EntityType<?>> beekeeperKey=ResourceKey.create(Registries.ENTITY_TYPE,
                 GolemsPlus.id("beekeeper_golem"));
         BEEKEEPER_GOLEM=Registry.register(BuiltInRegistries.ENTITY_TYPE,beekeeperKey,

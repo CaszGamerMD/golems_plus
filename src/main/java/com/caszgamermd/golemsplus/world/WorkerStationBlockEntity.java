@@ -188,6 +188,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private UUID supplyRequest;
     private boolean builderCancelShipment;
     private UUID supplyRunner;
+    private UUID enderGolem;
     private BlockPos supplyPtp=BlockPos.ZERO;
     private String supplyNotice="";
     private final Map<String,Integer> supplyManifest=new java.util.LinkedHashMap<>();
@@ -938,6 +939,11 @@ public final class WorkerStationBlockEntity extends BlockEntity
         setChanged(); // One disk write per chunk transition, not per Golem tick.
     }
     public boolean builderRecallRequested(){return builderRecallRequested;}
+    public UUID enderGolem(){return enderGolem;}
+    public boolean linkEnderGolem(UUID actor,UUID id){
+        if(!isBuilder()||!canConfigure(actor)||id!=null&&enderGolem!=null)return false;
+        enderGolem=id;setChanged();return true;
+    }
     /** Called only after an empty physical Builder has been deposited as
      * a real worker item at the Unemployed Center. */
     public void retireBuilderWorker(UUID worker){
@@ -2817,6 +2823,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         writeBuilderProgressBits(out,"builder_auto_ignored_bits_v1",ignoredBits);
         writeBuilderProgressBits(out,"builder_valid_skip_bits_v1",builderValidSkips);
         if(builderWorkerId!=null)out.putString("builder_worker",builderWorkerId.toString());
+        if(enderGolem!=null)out.putString("builder_ender_golem",enderGolem.toString());
         out.putInt("trader_extra_workers",Math.min(3,additionalTraderWorkers.size()));
         for(int n=0;n<additionalTraderWorkers.size()&&n<3;n++)
             out.putString("trader_extra_worker_"+n,additionalTraderWorkers.get(n).toString());
@@ -3141,6 +3148,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         }
         builderMissingRetries.clear();
         builderWorkerId=uuid(in,"builder_worker");
+        enderGolem=uuid(in,"builder_ender_golem");
         crewTarget=Math.clamp(in.getIntOr("builder_crew_target",1),1,isBuilder()?8:4);
         builderRecallRequested=in.getBooleanOr("builder_recall_requested",false);
         builderRetirementStorage=in.read("builder_retirement_storage",
