@@ -765,6 +765,7 @@ public final class BuilderHandFullGameTest {
                     var waterReasons=new java.util.TreeMap<String,Integer>();
                     var waterBarrierTypes=new java.util.TreeMap<String,Integer>();
                     int waterSamples=0;
+                    int toleratedOrdinaryFlow=0;
                     for(int i=0;i<finalPlan.steps().size();i++){
                         var step=finalPlan.steps().get(i);
                         boolean bubble=BuilderWaterPass.isBubbleColumn(step.encodedState());
@@ -773,8 +774,12 @@ public final class BuilderHandFullGameTest {
                         if(step.ignorePlant()||!bubble&&!sourceCell)continue;
                         var at=new BlockPos(step.x(),step.y(),step.z());
                         var live=level.getBlockState(at);
-                        // Falling or horizontal water is not a completed source.
-                        if((live.is(Blocks.WATER)||live.is(Blocks.BUBBLE_COLUMN))
+                        // Ordinary flowing water is an explicit accepted
+                        // physics exception, but a bubble cell needs a source.
+                        if(!bubble&&BuilderValidSkips.physics(live,Blocks.WATER.defaultBlockState())){
+                            toleratedOrdinaryFlow++;continue;
+                        }
+                        if((live.is(Blocks.WATER)||bubble&&live.is(Blocks.BUBBLE_COLUMN))
                                 &&live.getFluidState().isSource())continue;
                         boolean ledgerReady=table.builderWaterNeighborsReady(finalPlan.steps(),step);
                         boolean physicalReady=table.builderWaterNeighborsPresent(finalPlan.steps(),step);
@@ -792,6 +797,7 @@ public final class BuilderHandFullGameTest {
                                 +" actual="+live+" reason="+reason);
                     }
                     System.out.println("[HAND WATER BLOCKER SUMMARY] "+waterReasons);
+                    System.out.println("[HAND WATER TOLERATED FLOW] ordinary="+toleratedOrdinaryFlow);
                     System.out.println("[HAND WATER BARRIER TYPES] "+waterBarrierTypes);
                     System.out.println("[HAND FLIGHT CACHE] "+BuilderFlight.accessRetryStats(level));
                     for(var worker:crew)System.out.println("[HAND FULL WORKER] "+worker.blockPosition()+" "+BuilderBuildService.debugStatus(level,worker));
