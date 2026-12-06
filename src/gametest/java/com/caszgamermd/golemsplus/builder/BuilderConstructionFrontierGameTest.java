@@ -556,7 +556,7 @@ public final class BuilderConstructionFrontierGameTest {
         }
         String diagnosis=BuilderConstructionPlanner.blockedSummary(
                 world,table,steps,zone);
-        if(!diagnosis.contains("#0 XYZ=3, 0, 3")
+        if(!diagnosis.contains("relativeXYZ=3, 0, 3")
                 ||!diagnosis.contains("no confirmed reachable work stance")){
             h.fail("Missing schematic-local blocked target diagnostics: "
                     +diagnosis);return;

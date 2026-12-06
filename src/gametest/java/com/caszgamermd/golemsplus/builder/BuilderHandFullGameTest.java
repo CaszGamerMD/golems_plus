@@ -202,6 +202,7 @@ public final class BuilderHandFullGameTest {
             if(!BuilderFluidObstruction.displaceable(liquid,glass)
                     ||BuilderFluidObstruction.displaceable(liquid,air)
                     ||BuilderFluidObstruction.displaceable(liquid,waterSource)
+                        !=BuilderFluidObstruction.missingWaterSource(liquid,waterSource)
                     ||BuilderFluidObstruction.displaceable(liquid,lavaSource)){
                 h.fail("Only exact paid dry block placement may displace "+liquid);return;
             }
