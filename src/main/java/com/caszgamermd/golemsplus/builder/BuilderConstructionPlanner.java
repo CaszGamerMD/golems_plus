@@ -416,6 +416,7 @@ public final class BuilderConstructionPlanner {
         for(int idx:zone){
             if(idx<0||idx>=steps.size()
                     ||table.builderSchedulingLayer(steps,idx)!=layer
+                    ||!table.builderStepInActivePhase(steps,idx)
                     ||table.builderStepFinished(idx))continue;
             pending++;
             if(examples.size()>=4)continue;
@@ -445,8 +446,10 @@ public final class BuilderConstructionPlanner {
                             +world.getBlockState(BuilderRailSlope.raisedEnd(
                                     p,expected.state()).below())+")":
                     "no confirmed reachable work stance/exit";
-            examples.add("#"+idx+" XYZ="+p.subtract(origin).toShortString()
+            examples.add("#"+idx+" worldXYZ="+p.toShortString()
+                    +" relativeXYZ="+p.subtract(origin).toShortString()
                     +" state="+step.encodedState()
+                    +" actual="+(world.hasChunkAt(p)?world.getBlockState(p).toString():"unloaded")
                     +" reason="+reason);
         }
         return "Y="+(layer-origin.getY())+" pending="+pending

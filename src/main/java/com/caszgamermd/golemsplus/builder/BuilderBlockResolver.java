@@ -134,9 +134,12 @@ public final class BuilderBlockResolver {
                 &&state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.LEVEL)
                 &&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LEVEL)!=0)
             return null;
-        if(!expectedOnly&&(id.equals("minecraft:piston")||id.equals("minecraft:sticky_piston"))
-                &&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED))
-            return null;
+        // Every piston base is an inventory-backed placement, even when
+        // the schematic captured it extended without its matching head.
+        // Preserve orientation and type; let vanilla determine extension.
+        // Read-only expected states still retain the captured property.
+        if(!expectedOnly&&(id.equals("minecraft:piston")||id.equals("minecraft:sticky_piston")))
+            state=state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED,false);
         Mirror m=switch(mirror){
             case NONE->Mirror.NONE;
             case FLIP_X->Mirror.FRONT_BACK;

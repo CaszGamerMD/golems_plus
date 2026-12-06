@@ -12,6 +12,35 @@ import net.minecraft.world.level.block.state.BlockState;
  * this is NOT a test that fakes the requested state with setBlock. */
 public final class BuilderBlockInteractionsGameTest {
     @GameTest(maxTicks=20,skyAccess=true)
+    public void unpairedExtendedPistonsArePaidRetractedPlacements(GameTestHelper h){
+        var rotation=BuildSite.Rotation.NONE;
+        var mirror=BuildSite.Mirror.NONE;
+        for(String id:java.util.List.of("minecraft:piston","minecraft:sticky_piston")){
+            String encoded=id+"[extended=true,facing=east]";
+            var schematic=new LitematicFileReader.Schematic("unpaired piston",
+                    java.util.List.of(new LitematicFileReader.Block(0,0,0,encoded)),
+                    Map.of(encoded,1L));
+            var plan=BuilderConstructionPlan.create(schematic,new BuildSite(0,64,0,rotation,mirror));
+            var resolved=BuilderBlockResolver.resolve(encoded,rotation,mirror);
+            var expected=BuilderBlockResolver.expectedState(encoded,rotation,mirror);
+            var extended=net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED;
+            var facing=net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+            if(plan.steps().size()!=1||!plan.unsupported().isEmpty()
+                    ||!id.equals(plan.steps().get(0).requiredItem())
+                    ||!Long.valueOf(1).equals(plan.required().get(id))
+                    ||resolved==null||expected==null||resolved.state().getValue(extended)
+                    ||!expected.getValue(extended)
+                    ||resolved.state().getValue(facing)!=net.minecraft.core.Direction.EAST
+                    ||!BuilderPlacementState.matches(resolved.state(),expected)
+                    ||BuilderPlacementState.matches(resolved.state().setValue(facing,net.minecraft.core.Direction.WEST),expected)
+                    ||BuilderPlacementState.matches(Blocks.AIR.defaultBlockState(),expected)){
+                h.fail("Unpaired piston must remain a paid, direction-correct placement: "+encoded);return;
+            }
+        }
+        h.succeed();
+    }
+
+    @GameTest(maxTicks=20,skyAccess=true)
     public void liveRedstoneActivityDoesNotInvalidatePhysicalConstruction(GameTestHelper h){
         String[][] examples={
             {"minecraft:lever[face=floor,facing=north,powered=true]",
