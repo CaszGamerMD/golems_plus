@@ -17,6 +17,7 @@ jobs:
       HAND_SCHEMATIC: ${{ github.workspace }}/test-fixtures/hand.litematic
       GOLEMS_BUILDER_SCAFFOLDING: 'false'
       HAND_LAYER105_DIAGNOSTIC: 'false'
+      HAND_ENDER_RELAY: 'true'
     steps:
       - uses: actions/checkout@v4
       - name: Verify original source
@@ -86,6 +87,7 @@ jobs:
           set -o pipefail
           gradle --no-daemon runGameTest 2>&1 | tee "$RUNNER_TEMP/hand-full.log"
           grep -F '[HAND FULL RESULT] outcome=PASS' "$RUNNER_TEMP/hand-full.log"
+          grep -E '\[HAND ENDER RESULT\].*items=[1-9][0-9]*' "$RUNNER_TEMP/hand-full.log"
       - name: Summarize physical HAND run
         if: always()
         shell: bash

@@ -53,7 +53,8 @@ public final class WorksiteContent {
     public static BlockEntityType<WorkerStationBlockEntity> STATION_ENTITY;
     public static MenuType<WorkerStationMenu> STATION_MENU;
     public static EntityType<TraderGolem> TRADER_GOLEM;
-    public static EntityType<BuilderGolem> BUILDER_GOLEM;
+    public static EntityType<BuilderGolem> BUILDER_GOLEM,ENDER_GOLEM;
+    public static Item ENDER_WORKER_ITEM;
     public static EntityType<BeekeeperGolem> BEEKEEPER_GOLEM;
     public static EntityType<ChefGolem> CHEF_GOLEM;
     public static EntityType<FisherGolem> FISHER_GOLEM;
@@ -245,6 +246,14 @@ public final class WorksiteContent {
                 EntityType.Builder.<BuilderGolem>of(BuilderGolem::new,MobCategory.MISC)
                         .sized(.65f,1.25f).build(builderKey));
         FabricDefaultAttributeRegistry.register(BUILDER_GOLEM,BuilderGolem.attributes());
+        ResourceKey<EntityType<?>> enderKey=ResourceKey.create(Registries.ENTITY_TYPE,GolemsPlus.id("ender_golem"));
+        ENDER_GOLEM=Registry.register(BuiltInRegistries.ENTITY_TYPE,enderKey,
+                EntityType.Builder.<BuilderGolem>of(BuilderGolem::new,MobCategory.MISC)
+                        .sized(.65f,1.25f).build(enderKey));
+        FabricDefaultAttributeRegistry.register(ENDER_GOLEM,BuilderGolem.attributes());
+        ResourceKey<Item> enderItem=ResourceKey.create(Registries.ITEM,GolemsPlus.id("ender_worker"));
+        ENDER_WORKER_ITEM=Registry.register(BuiltInRegistries.ITEM,enderItem,
+                new com.caszgamermd.golemsplus.builder.EnderGolemItem(new Item.Properties().setId(enderItem)));
         ResourceKey<EntityType<?>> beekeeperKey=ResourceKey.create(Registries.ENTITY_TYPE,
                 GolemsPlus.id("beekeeper_golem"));
         BEEKEEPER_GOLEM=Registry.register(BuiltInRegistries.ENTITY_TYPE,beekeeperKey,
@@ -291,6 +300,7 @@ public final class WorksiteContent {
                             output.accept(COOKING_STATION_ITEM);
                             output.accept(MEAL_COUNTER_ITEM);
                             output.accept(BUILDER_WORKER_ITEM);
+                            output.accept(ENDER_WORKER_ITEM);
                             output.accept(TRADER_WORKER_ITEM);
                             output.accept(BEEKEEPER_WORKER_ITEM);
                             output.accept(CHEF_WORKER_ITEM);

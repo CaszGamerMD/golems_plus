@@ -516,6 +516,12 @@ public final class BuilderHandFullGameTest {
                 if(!table.registerBuilderWorker(worker.getUUID())){h.fail("Crew registration refused");return;}
                 crew.add(worker);
             }
+            if(Boolean.parseBoolean(System.getenv("HAND_ENDER_RELAY"))){
+                if(EnderGolemItem.placeLinked(level,table,id,station.offset(0,1,-2))==null){
+                    h.fail("Ender relay placement failed");return;
+                }
+                System.out.println("[HAND ENDER RELAY] enabled");
+            }
             if(!table.startPlacedBuilder(id)){h.fail("Start refused");return;}
             // Keep the mock owner online (required by Builder AI), but outside
             // tracking distance of the forced HAND chunks. A mock connection
@@ -725,6 +731,8 @@ public final class BuilderHandFullGameTest {
                             +" ordinaryOver50ms="+ordinaryOver50[0]+" ordinaryMaxMs="+ordinaryMaxNanos[0]/1_000_000.0
                             +" diagnosticTicks="+diagnosticTicks[0]+" diagnosticOver50ms="+diagnosticOver50[0]
                             +" diagnosticMaxMs="+diagnosticMaxNanos[0]/1_000_000.0);
+                    if(Boolean.parseBoolean(System.getenv("HAND_ENDER_RELAY")))
+                        System.out.println("[HAND ENDER RESULT] "+EnderGolemRelay.metrics(table));
                     String outcome=complete?(correct==expected.size()?(omittedCount==0?"PASS":"UNSUPPORTED_REMAINDER"):"MISMATCH"):
                             slow?"LOW_TPS":elapsed>=LIMIT_MS?"TIME_LIMIT":"STALL";
                     System.out.println("[HAND FULL RESULT] outcome="+outcome+" correct="+correct

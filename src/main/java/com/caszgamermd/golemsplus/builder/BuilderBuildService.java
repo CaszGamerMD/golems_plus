@@ -254,6 +254,17 @@ public final class BuilderBuildService {
         siteFootprints.put(table,result);
         return result;
     }
+    static BlockPos enderHoverTarget(ServerLevel level,WorkerStationBlockEntity table){
+        try{
+            Cache plan=jobCache(table);
+            int y=table.builderActiveLayer(plan.steps());
+            if(y==Integer.MAX_VALUE)return null;
+            SiteFootprint box=siteFootprint(table,plan);
+            return new BlockPos(box.minX()+(box.maxX()-box.minX())/2,
+                    Math.min(level.getMaxY()-3,y+4),
+                    box.minZ()+(box.maxZ()-box.minZ())/2);
+        }catch(Exception e){return null;}
+    }
     static BuilderEscapeBox.Bounds flightBounds(ServerLevel level,BuilderGolem worker){
         if(!(level.getBlockEntity(worker.home()) instanceof WorkerStationBlockEntity table))return null;
         try{Cache plan=table.activeOrder()==null?cached.get(worker):cache(table,worker);return plan==null?null:siteFootprint(table,plan).escapeBox();}catch(Exception e){return null;}
@@ -387,7 +398,7 @@ public final class BuilderBuildService {
      * its placement so an available teammate can collect the material. */
     private static void watchSupplyTrip(ServerLevel level,BuilderGolem worker,
             WorkerStationBlockEntity table,WorkerAction activity,int index){
-        BlockPos depot=table.builderUnloadingStorage();
+        BlockPos depot=EnderGolemRelay.refillTarget(level,worker,table);
         if(depot==null||table.builderWorkerIds().size()<2)return;
         double distance=worker.distanceToSqr(depot.getX()+.5,
                 depot.getY()+.5,depot.getZ()+.5);

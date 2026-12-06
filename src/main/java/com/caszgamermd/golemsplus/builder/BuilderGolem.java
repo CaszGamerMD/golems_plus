@@ -124,8 +124,10 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
     /** Inspect a stationary Builder without commands or debug logging.
      * This intentionally does not change its current path or assignment.
      */
+    public boolean isEnderRelay(){return getType()==com.caszgamermd.golemsplus.world.WorksiteContent.ENDER_GOLEM;}
     @Override protected InteractionResult mobInteract(Player player,
             InteractionHand hand){
+        if(isEnderRelay())return EnderGolemRelay.interact(this,player);
         if(player.isShiftKeyDown()){
             if(player instanceof net.minecraft.server.level.ServerPlayer recipient
                     &&level() instanceof ServerLevel world){
@@ -139,7 +141,8 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
     }
     public void assign(BlockPos table,UUID player){
         home=table.immutable();owner=player;
-        ProfessionGolemNames.ensureNamed(this,ProfessionGolemNamePool.Profession.BUILDER);
+        if(isEnderRelay())setCustomName(Component.literal("Ender Golem"));
+        else ProfessionGolemNames.ensureNamed(this,ProfessionGolemNamePool.Profession.BUILDER);
     }
     public BlockPos home(){return home;}
     public UUID owner(){return owner;}
@@ -271,6 +274,14 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         }
     }
     @Override public void tick(){
+        if(isEnderRelay()){
+            setNoGravity(true);
+            if(level() instanceof ServerLevel server){
+                BuilderFlight.tick(server,this);
+                if((tickCount+getId())%10==0)EnderGolemRelay.tick(server,this);
+            }
+            super.tick();return;
+        }
         if(breakRoomWalking&&level() instanceof ServerLevel server
                 &&(!isEmpty()||hasSupplyBox()||!server.hasChunkAt(home)
                     ||!(server.getBlockEntity(home) instanceof com.caszgamermd.golemsplus.world.WorkerStationBlockEntity table)
@@ -369,7 +380,7 @@ public final class BuilderGolem extends PathfinderMob implements WorldlyContaine
         com.caszgamermd.golemsplus.breakroom.GolemBreakService.loadRest(this,in);
         // Vanilla persists custom names; migrate old generic names, but keep
         // names given by players with a name tag unchanged.
-        ProfessionGolemNames.ensureNamed(this,ProfessionGolemNamePool.Profession.BUILDER);
+        if(!isEnderRelay())ProfessionGolemNames.ensureNamed(this,ProfessionGolemNamePool.Profession.BUILDER);
         propellerEnabled=in.getBooleanOr("builder_propeller",true);
         home=in.read("builder_home",BlockPos.CODEC).orElse(BlockPos.ZERO);
         try{owner=UUID.fromString(in.getStringOr("builder_owner",""));}

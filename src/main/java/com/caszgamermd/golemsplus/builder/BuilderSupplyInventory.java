@@ -261,16 +261,20 @@ public final class BuilderSupplyInventory {
         }
         return amount-remaining;
     }
-    private static int drawFromSources(WorkerStationBlockEntity table,
+    static int drawFromSources(WorkerStationBlockEntity table,
                                        BuilderGolem worker,Item item,int amount){
-        if(!BuilderReturnService.withinStorageReach(worker,
-                table.builderUnloadingStorage()))return 0;
+        boolean ground=BuilderReturnService.withinStorageReach(worker,table.builderUnloadingStorage());
+        boolean relay=!ground&&table.getLevel() instanceof ServerLevel world
+                &&EnderGolemRelay.canTransfer(world,worker,table);
+        if(!ground&&!relay)return 0;
         int remaining=amount;
         for(Container source:sources(table)){
             if(remaining<=0)break;
             remaining-=drawFromStorage(source,worker,item,remaining);
         }
-        return amount-remaining;
+        int moved=amount-remaining;
+        if(relay&&moved>0)EnderGolemRelay.recordTransfer(worker,table,moved);
+        return moved;
     }
     static boolean containsInSources(WorkerStationBlockEntity table,Item item){
         if(creativeSupply(table))return true;
@@ -329,7 +333,7 @@ public final class BuilderSupplyInventory {
                 &&!BuilderFlight.enabled(worker)&&(BuilderScaffolding.descendForTravel(level,worker,table)
                     ||BuilderGrappleAccess.rappelForTravel(level,worker,table)))
             return LoadStatus.MOVING;
-        if(BuilderReturnService.approach(level,worker,depot,.83))
+        if(EnderGolemRelay.approachRefill(level,worker,table,.83))
             return LoadStatus.MOVING;
         worker.organizeToolBelt();
         Map<String,Integer> materials=new LinkedHashMap<>();
@@ -670,7 +674,7 @@ public final class BuilderSupplyInventory {
                         &&!BuilderFlight.enabled(worker)&&(BuilderScaffolding.descendForTravel(level,worker,table)
                     ||BuilderGrappleAccess.rappelForTravel(level,worker,table)))
                     return LoadStatus.MOVING;
-                if(BuilderReturnService.approach(level,worker,depot,.83))
+                if(EnderGolemRelay.approachRefill(level,worker,table,.83))
                     return LoadStatus.MOVING;
                 drawFromSources(table,worker,requested,needed);
             }

@@ -34,6 +34,10 @@ public final class GolemsPlusClient implements ClientModInitializer {
                 ctx->new ProfessionGolemRenderer<>(ctx,
                         ProfessionGolemRenderer.BUILDER_LAYER,
                         ProfessionGolemModel.Profession.BUILDER));
+        EntityRenderers.register(WorksiteContent.ENDER_GOLEM,
+                ctx->new ProfessionGolemRenderer<>(ctx,
+                        ProfessionGolemRenderer.BUILDER_LAYER,
+                        ProfessionGolemModel.Profession.BUILDER));
         EntityRenderers.register(WorksiteContent.TRADER_GOLEM,
                 ctx->new ProfessionGolemRenderer<>(ctx,
                         ProfessionGolemRenderer.TRADER_LAYER,

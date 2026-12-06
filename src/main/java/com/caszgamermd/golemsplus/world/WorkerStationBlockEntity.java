@@ -958,6 +958,15 @@ public final class WorkerStationBlockEntity extends BlockEntity
         }
         sync();
     }
+    private UUID enderRelay;
+    public UUID enderRelay(){return enderRelay;}
+    public boolean registerEnderRelay(UUID id){
+        if(!isBuilder()||id==null||enderRelay!=null)return false;
+        enderRelay=id;sync();return true;
+    }
+    public void unregisterEnderRelay(UUID id){
+        if(id!=null&&id.equals(enderRelay)){enderRelay=null;sync();}
+    }
     public java.util.List<UUID> builderWorkerIds(){
         java.util.List<UUID> ids=new java.util.ArrayList<>();
         if(builderWorkerId!=null)ids.add(builderWorkerId);
@@ -2826,6 +2835,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         writeBuilderProgressBits(out,"builder_auto_ignored_bits_v1",ignoredBits);
         writeBuilderProgressBits(out,"builder_valid_skip_bits_v1",builderValidSkips);
         if(builderWorkerId!=null)out.putString("builder_worker",builderWorkerId.toString());
+        if(enderRelay!=null)out.putString("builder_ender_relay",enderRelay.toString());
         out.putInt("trader_extra_workers",Math.min(3,additionalTraderWorkers.size()));
         for(int n=0;n<additionalTraderWorkers.size()&&n<3;n++)
             out.putString("trader_extra_worker_"+n,additionalTraderWorkers.get(n).toString());
@@ -3150,6 +3160,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         }
         builderMissingRetries.clear();
         builderWorkerId=uuid(in,"builder_worker");
+        enderRelay=uuid(in,"builder_ender_relay");
         crewTarget=Math.clamp(in.getIntOr("builder_crew_target",1),1,isBuilder()?8:4);
         builderRecallRequested=in.getBooleanOr("builder_recall_requested",false);
         builderRetirementStorage=in.read("builder_retirement_storage",

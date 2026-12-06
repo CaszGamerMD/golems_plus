@@ -1,0 +1,110 @@
+package com.caszgamermd.golemsplus.builder;
+
+import java.util.WeakHashMap;
+import com.caszgamermd.golemsplus.world.WorkerStationBlockEntity;
+import com.caszgamermd.golemsplus.world.WorksiteContent;
+import com.caszgamermd.golemsplus.worker.WorkerPhase;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+/** The Ender link exposes the exact real storage at a reachable airborne
+ * terminal. No copied inventory, additional crew slot or idle return target. */
+public final class EnderGolemRelay {
+    private EnderGolemRelay(){}
+    private static final class Metrics {long transfers,items;}
+    private static final WeakHashMap<WorkerStationBlockEntity,Metrics> metrics=new WeakHashMap<>();
+    private static final WeakHashMap<BuilderGolem,Long> retryGround=new WeakHashMap<>();
+    private static boolean active(WorkerStationBlockEntity table){
+        return table.activeOrder()!=null&&table.phase()!=WorkerPhase.PAUSED
+                &&table.phase()!=WorkerPhase.COMPLETE&&table.builderMaterialStorage()!=null
+                &&table.builderMaterialStorage().equals(table.builderUnloadingStorage());
+    }
+    static BuilderGolem linked(ServerLevel level,WorkerStationBlockEntity table){
+        return table.enderRelay()!=null&&level.getEntity(table.enderRelay()) instanceof BuilderGolem relay
+                &&relay.isEnderRelay()&&relay.isAlive()&&table.getBlockPos().equals(relay.home())
+                &&java.util.Objects.equals(table.owner(),relay.owner())?relay:null;
+    }
+    private static BuilderGolem available(ServerLevel level,BuilderGolem worker,WorkerStationBlockEntity table){
+        if(!active(table)||worker.isEnderRelay()||!BuilderFlight.creative(worker)
+                ||!table.getBlockPos().equals(worker.home())
+                ||!java.util.Objects.equals(table.owner(),worker.owner()))return null;
+        var relay=linked(level,table);
+        return relay==null||BuilderFlight.moving(relay)?null:relay;
+    }
+    static boolean canTransfer(ServerLevel level,BuilderGolem worker,WorkerStationBlockEntity table){
+        var relay=available(level,worker,table);
+        return relay!=null&&worker.distanceToSqr(relay)<=4.0
+                &&BuilderSupplyInventory.selectedStorage(table)!=null;
+    }
+    static BlockPos refillTarget(ServerLevel level,BuilderGolem worker,WorkerStationBlockEntity table){
+        BlockPos ground=table.builderUnloadingStorage();
+        if(ground==null||retryGround.getOrDefault(worker,0L)>level.getGameTime())return ground;
+        var relay=available(level,worker,table);
+        if(relay==null)return ground;
+        return worker.distanceToSqr(relay)<worker.distanceToSqr(ground.getX()+.5,ground.getY()+.5,ground.getZ()+.5)
+                ?relay.blockPosition():ground;
+    }
+    static boolean approachRefill(ServerLevel level,BuilderGolem worker,WorkerStationBlockEntity table,double speed){
+        BlockPos ground=table.builderUnloadingStorage();
+        BlockPos target=refillTarget(level,worker,table);
+        if(target==null||target.equals(ground))return BuilderReturnService.approach(level,worker,ground,speed);
+        if(canTransfer(level,worker,table)){BuilderFlight.stop(worker);return false;}
+        if(BuilderFlight.towardStorage(level,worker,target))return true;
+        // A failed relay route never traps a builder. Use the original depot.
+        retryGround.put(worker,level.getGameTime()+100);
+        return BuilderReturnService.approach(level,worker,ground,speed);
+    }
+    static void recordTransfer(BuilderGolem worker,WorkerStationBlockEntity table,int count){
+        var m=metrics.computeIfAbsent(table,k->new Metrics());
+        m.transfers++;m.items+=count;
+    }
+    public static String metrics(WorkerStationBlockEntity table){
+        var m=metrics.get(table);
+        return "transfers="+(m==null?0:m.transfers)+" items="+(m==null?0:m.items);
+    }
+    static void tick(ServerLevel level,BuilderGolem relay){
+        if(!level.hasChunkAt(relay.home())
+                ||!(level.getBlockEntity(relay.home()) instanceof WorkerStationBlockEntity table)
+                ||linked(level,table)!=relay){BuilderFlight.stop(relay);return;}
+        if(BuilderFlight.moving(relay))return;
+        relay.setPropellerSpinning(true);
+        if(!active(table)){
+            BlockPos depot=table.builderUnloadingStorage();
+            if(depot!=null)BuilderFlight.towardStorage(level,relay,depot);
+            return;
+        }
+        BlockPos target=BuilderBuildService.enderHoverTarget(level,table);
+        if(target==null)return;
+        // Keep a stable rendezvous across adjacent layers; avoid chasing
+        // a target every tick while the eight builders are approaching.
+        if(relay.blockPosition().distSqr(target)<=4)return;
+        for(int dy:new int[]{0,2,4})for(int r:new int[]{0,2,4,8}){
+            for(int dx=-r;dx<=r;dx+=Math.max(1,r))for(int dz=-r;dz<=r;dz+=Math.max(1,r)){
+                BlockPos p=target.offset(dx,dy,dz);
+                if(!level.hasChunkAt(p))continue;
+                if(BuilderFlight.clear(level,relay,new Vec3(p.getX()+.5,p.getY(),p.getZ()+.5))
+                        &&BuilderFlight.request(level,relay,p))return;
+            }
+        }
+    }
+    static InteractionResult interact(BuilderGolem relay,Player player){
+        if(!(relay.level() instanceof ServerLevel level))return InteractionResult.SUCCESS;
+        if(!player.getUUID().equals(relay.owner()))return InteractionResult.FAIL;
+        if(level.hasChunkAt(relay.home())&&level.getBlockEntity(relay.home()) instanceof WorkerStationBlockEntity table
+                &&relay.getUUID().equals(table.enderRelay())){
+            if(player.isShiftKeyDown()){
+                table.unregisterEnderRelay(relay.getUUID());
+                relay.dropCargo(level);
+                net.minecraft.world.Containers.dropItemStack(level,relay.getX(),relay.getY(),relay.getZ(),
+                        new ItemStack(WorksiteContent.ENDER_WORKER_ITEM));
+                relay.discard();
+            }else player.sendSystemMessage(Component.literal("Ender Golem linked to "+table.builderMaterialStorage()+" | "+metrics(table)));
+        }
+        return InteractionResult.SUCCESS;
+    }
+}

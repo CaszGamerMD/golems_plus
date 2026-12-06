@@ -11,6 +11,8 @@
   "entity.golems_plus.trader_golem": "Trader Golem",
   "entity.golems_plus.chef_golem": "Chef Golem",
   "item.golems_plus.builder_worker": "Builder Golem",
+  "item.golems_plus.ender_worker": "Ender Golem",
+  "entity.golems_plus.ender_golem": "Ender Golem",
   "item.golems_plus.trader_worker": "Trader Golem",
   "item.golems_plus.beekeeper_worker": "Beekeeper Golem",
   "item.golems_plus.chef_worker": "Chef Golem",
