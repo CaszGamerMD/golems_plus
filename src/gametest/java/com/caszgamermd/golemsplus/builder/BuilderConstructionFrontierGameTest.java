@@ -426,6 +426,35 @@ public final class BuilderConstructionFrontierGameTest {
         h.succeed();
     }
     @GameTest(maxTicks=100,skyAccess=true)
+    public void lastOrdinaryAttachmentCannotStarveEarlierDeferredWork(GameTestHelper h){
+        floor(h);
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        var table=planner(h,mob,2);
+        BlockPos a=h.absolutePos(new BlockPos(3,2,3));
+        BlockPos b=h.absolutePos(new BlockPos(5,3,5));
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(a.getX(),a.getY(),a.getZ(),
+                "minecraft:end_rod[facing=up]","minecraft:end_rod"),
+            new BuilderConstructionPlan.Step(b.getX(),b.getY(),b.getZ(),
+                "minecraft:tripwire[attached=false,disarmed=false,east=false,north=false,powered=false,south=false,west=false]","minecraft:string"));
+        if(table.builderActiveStepIndex(steps)!=0||!table.deferStalledBuilderGroup(steps)
+                ||table.builderActiveStepIndex(steps)!=1||!table.deferStalledBuilderGroup(steps)
+                ||table.builderActiveStepIndex(steps)!=0){
+            h.fail("Last ordinary attachment starved an independent deferred attachment");return;
+        }
+        if(table.builderStepFinished(0)||table.builderStepFinished(1)){
+            h.fail("Deferral must not complete either attachment");return;
+        }
+        int rotations=0;
+        while(rotations<10&&table.deferStalledBuilderGroup(steps))rotations++;
+        if(rotations!=4||table.builderStepFinished(0)||table.builderStepFinished(1)){
+            h.fail("Final repair budget must stop after two bounded retries per group: "+rotations);return;
+        }
+        System.out.println("[FINAL REPAIR FAIRNESS PASS] both attachments remain required");
+        h.succeed();
+    }
+
+    @GameTest(maxTicks=100,skyAccess=true)
     public void roofFrontAvoidsSealingUnfinishedPocket(GameTestHelper h){
         floor(h);
         var world=h.getLevel();

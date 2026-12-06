@@ -24,6 +24,10 @@ public final class BuilderSupplyInventory {
     public record Receipt(Container source,int slot,ItemStack previous,
                           ItemStack consumed) {}
     private BuilderSupplyInventory(){}
+    // Job plans are immutable and shared by all eight builders. Avoid
+    // scanning 256k+ steps on every material batch just to find its top.
+    private static final BuilderPlanIdentityCache<List<BuilderConstructionPlan.Step>,Boolean,Integer>
+            planTop=new BuilderPlanIdentityCache<>();
     // Best-effort kit staging: short retry window for simultaneous crew
     // visits to the same real OnSite chest. Never spawn tools or wait forever
     // if the user has not actually supplied them.
@@ -465,8 +469,9 @@ public final class BuilderSupplyInventory {
         // only from real OnSite stock: one reusable hook, up to a full
         // 64-block stack of scaffolding and one empty bucket. This does
         // not take construction-material slots or fabricate absent tools.
-        int highestSchematic=steps.stream().mapToInt(
-                BuilderConstructionPlan.Step::y).max().orElse(highest);
+        int highestSchematic=planTop.get(steps,Boolean.TRUE,()->steps.stream().mapToInt(
+                BuilderConstructionPlan.Step::y).max().orElse(Integer.MIN_VALUE));
+        if(highestSchematic==Integer.MIN_VALUE)highestSchematic=highest;
         // Distant final-cap blocks still wait until the final eight
         // schematic layers, because they would displace current materials.
         if(highest>=highestSchematic-8&&highestSchematic-highest>=0

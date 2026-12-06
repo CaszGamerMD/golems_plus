@@ -1411,19 +1411,29 @@ public final class WorkerStationBlockEntity extends BlockEntity
         // phase while independent deferred repairs still exist. Move it
         // behind the existing late queue; never mark the repair complete.
         boolean paidRepairGroup=pending.stream().anyMatch(i->paidDeferredRepair(steps.get(i),i));
-        boolean independent=false;
+        boolean independentOrdinary=false,independentLate=false,unspentLate=false;
         for(int i=builderCursor;i<steps.size();i++){
-            if(!builderFinishedSteps.contains(i)&&!pending.contains(i)
-                    &&(lateFluidSteps.contains(i)==rotating||paidRepairGroup&&!rotating)
-                    &&!steps.get(i).ignorePlant()&&!com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(i).encodedState())){
-                independent=true;break;
-            }
+            if(builderFinishedSteps.contains(i)||pending.contains(i)||steps.get(i).ignorePlant()
+                    ||com.caszgamermd.golemsplus.builder.BuilderDeferredState.verification(steps.get(i).encodedState()))continue;
+            if(lateFluidSteps.contains(i)){
+                independentLate=true;
+                if(lateRetryAttempts.getOrDefault(i,0)<2)unspentLate=true;
+            }else independentOrdinary=true;
         }
-        if(!independent)return false;
-        if(rotating||paidRepairGroup){
-            for(int i:pending)if(lateRetryAttempts.getOrDefault(i,0)>=2)return false;
+        // A last ordinary attachment must not strand previously deferred
+        // water/attachments. Its dependency closure was checked above.
+        if(rotating?!independentLate:!independentOrdinary&&!independentLate)return false;
+        boolean exhausted=pending.stream().anyMatch(i->lateRetryAttempts.getOrDefault(i,0)>=2);
+        // An exhausted group may yield to untried independent repairs,
+        // but once every remaining group has spent its budget, stop.
+        if((rotating||paidRepairGroup)&&exhausted&&!unspentLate)return false;
+        if(rotating||paidRepairGroup||!independentOrdinary){
             int next=++lateRetrySequence;
-            for(int i:pending){lateRetryRank.put(i,next);lateRetryAttempts.merge(i,1,Integer::sum);}
+            for(int i:pending){
+                lateRetryRank.put(i,next);
+                if(rotating||paidRepairGroup)
+                    lateRetryAttempts.compute(i,(k,v)->Math.min(2,v==null?1:v+1));
+            }
         }
         lateFluidSteps.addAll(pending);
         dependencyPlan=null;activeScanPlan=null;

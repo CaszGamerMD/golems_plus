@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Validate collision-sweep optimization and measure ordinary 50ms tick budget misses.
+  # Compare bounded relay route searches and fair final repair scheduling.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
