@@ -765,6 +765,11 @@ public final class BuilderBuildService {
                         ||!BuilderPlacementSpace.horizontalClear(target,worker))
                     ||worker.distanceToSqr(target.getX()+.5,
                             target.getY()+.5,target.getZ()+.5)>BuilderConstructionPlanner.REACH_SQUARED)continue;
+            // Rank before block resolution, inventory and live collision probes.
+            // A candidate that cannot beat an already validated pose cannot
+            // change this greedy selection, regardless of its eligibility.
+            double rank=group?locality+.15*worker.distanceToSqr(target.getX()+.5,target.getY()+.5,target.getZ()+.5):locality;
+            if(rank>=bestDistance)continue;
             var resolved=BuilderBlockResolver.resolve(step.encodedState(),
                     BuildSite.Rotation.values()[table.builderRotation()/90],
                     BuildSite.Mirror.values()[table.builderMirror()]);
@@ -780,11 +785,7 @@ public final class BuilderBuildService {
                                     BuilderWaterPass.isWaterlogPass(step.encodedState())))
                         :BuilderPlacementSpace.safeFractionalCapPose(level,worker,target)
                             ||BuilderConstructionPlanner.safeStand(level,worker,target,pose)))continue;
-            // For hats the entire five-block reach sphere is a work
-            // group, not merely the three-block radius of the last cell.
             // Prefer nearby connected work without moving the hover pose.
-            double rank=group?locality+.15*worker.distanceToSqr(target.getX()+.5,target.getY()+.5,target.getZ()+.5):locality;
-            if(rank>=bestDistance)continue;
             best=idx;
             bestDistance=rank;
         }
