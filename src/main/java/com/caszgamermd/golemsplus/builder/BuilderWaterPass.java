@@ -123,22 +123,23 @@ public final class BuilderWaterPass {
         // A column is a source-water requirement, not an instruction
         // to invent or replace its generator. A planned base has its own
         // paid claim and support dependency. Preserve lowest-source repair.
-        var lower=new java.util.ArrayList<BlockPos>();
+        BlockPos lowestMissing=null;
         BlockPos at=column.below();
         while(at.getY()>=world.getMinY()&&world.hasChunkAt(at)){
             BlockState want=schematic.get(at);
             if(want==null||!want.is(Blocks.BUBBLE_COLUMN))break;
-            lower.add(at);at=at.below();
+            BlockState live=world.getBlockState(at);
+            // Descending through the contiguous planned column selects
+            // the lowest eligible gap without building a temporary list
+            // or looking up the schematic twice per lower cell.
+            if(!BuilderPlacementState.matches(live,want)
+                    &&(live.isAir()||live.is(Blocks.WATER)||live.is(Blocks.BUBBLE_COLUMN)))
+                lowestMissing=at;
+            at=at.below();
         }
-        for(int k=lower.size()-1;k>=0;k--){
-            BlockPos p=lower.get(k);BlockState live=world.getBlockState(p);
-            if(BuilderPlacementState.matches(live,schematic.get(p)))continue;
-            // Never replace unrelated solids as an implicit water repair.
-            if(!live.isAir()&&!live.is(Blocks.WATER)&&!live.is(Blocks.BUBBLE_COLUMN))continue;
-            return new BuilderConstructionPlan.Step(p.getX(),p.getY(),p.getZ(),
-                    step.encodedState(),WATER_BUCKET);
-        }
-        return step;
+        return lowestMissing==null?step:new BuilderConstructionPlan.Step(
+                lowestMissing.getX(),lowestMissing.getY(),lowestMissing.getZ(),
+                step.encodedState(),WATER_BUCKET);
     }
 
     /** A paid source can exist without a live bubble generator. The
