@@ -312,6 +312,37 @@ public final class BuilderConstructionFrontierGameTest {
         });
     }
 
+    @GameTest(maxTicks=650,skyAccess=true)
+    public void assignedAttachmentKeepsAccessForBoundedGrace(GameTestHelper h){
+        floor(h);
+        BlockPos at=h.absolutePos(new BlockPos(4,2,4));
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        mob.setPropellerEnabled(true);
+        var table=planner(h,mob,4);
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(at.getX(),at.getY(),at.getZ(),
+                "minecraft:tripwire[attached=false,disarmed=false,east=false,north=false,powered=false,south=false,west=false]","minecraft:string"),
+            new BuilderConstructionPlan.Step(at.getX(),at.getY(),at.getZ()+1,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()+1,at.getY(),at.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()-1,at.getY(),at.getZ(),"minecraft:stone","minecraft:stone"));
+        var zone=List.of(0,1,2,3);
+        h.onEachTick(()->{
+            if(h.getTick()==5&&table.builderStepInActivePhase(steps,1)){
+                h.fail("Expected initial local reservation");return;
+            }
+            if(h.getTick()==210||h.getTick()==610){
+                if(table.claimPreferredBuilderZoneStep(mob.getUUID(),zone,steps,0)!=0){
+                    h.fail("Attachment claim unavailable");return;
+                }
+                boolean released=table.builderStepInActivePhase(steps,1);
+                if(released!=(h.getTick()==610)||table.builderStepFinished(0)){
+                    h.fail("Claimed attachment hold must protect travel but still expire without a skip");return;
+                }
+                if(h.getTick()==610)h.succeed();
+            }
+        });
+    }
+
     /** Reproduce a paid repeater lost after the ordinary build pass.
      * The audit must not strand already-deferred independent work. */
     @GameTest(maxTicks=100,skyAccess=true)
