@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Measure distinct confined-flight probes and rank-first direct follow-up selection.
+  # Measure bounded access grace for claimed enclosure attachments.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
