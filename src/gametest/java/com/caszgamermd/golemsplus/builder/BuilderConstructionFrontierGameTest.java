@@ -409,6 +409,48 @@ public final class BuilderConstructionFrontierGameTest {
         h.succeed();
     }
 
+    @GameTest(maxTicks=400,skyAccess=true)
+    public void enclosureHoldTracksRealSameLayerProgressNotPolling(GameTestHelper h){
+        floor(h);
+        BlockPos at=h.absolutePos(new BlockPos(4,2,4));
+        BlockPos independent=at.offset(-2,0,-2);
+        var mob=worker(h,h.absolutePos(new BlockPos(2,2,2)));
+        mob.setPropellerEnabled(true);
+        var table=planner(h,mob,5);
+        var steps=List.of(
+            new BuilderConstructionPlan.Step(at.getX(),at.getY(),at.getZ(),
+                "minecraft:tripwire[attached=false,disarmed=false,east=false,north=false,powered=false,south=false,west=false]","minecraft:string"),
+            new BuilderConstructionPlan.Step(at.getX(),at.getY(),at.getZ()+1,"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()+1,at.getY(),at.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(at.getX()-1,at.getY(),at.getZ(),"minecraft:stone","minecraft:stone"),
+            new BuilderConstructionPlan.Step(independent.getX(),independent.getY(),independent.getZ(),"minecraft:stone","minecraft:stone"));
+        var zone=List.of(0,1,2,3,4);
+        h.onEachTick(()->{
+            boolean released=table.builderStepInActivePhase(steps,1);
+            if(h.getTick()==5&&released){
+                h.fail("Expected local enclosure reservation");return;
+            }
+            if(h.getTick()==150){
+                if(table.claimPreferredBuilderZoneStep(mob.getUUID(),zone,steps,4)!=4){
+                    h.fail("Independent same-layer construction must remain available");return;
+                }
+                h.getLevel().setBlock(independent,Blocks.STONE.defaultBlockState(),3);
+                if(!table.completeBuilderStep(mob.getUUID(),4)){
+                    h.fail("Expected completed independent placement");return;
+                }
+            }
+            if(h.getTick()==210&&released){
+                h.fail("Real same-layer progress must preserve attachment access");return;
+            }
+            if(h.getTick()==360){
+                if(!released||table.builderStepFinished(0)){
+                    h.fail("Polling cannot keep enclosure reservations alive or skip the attachment");return;
+                }
+                h.succeed();
+            }
+        });
+    }
+
     /** Reproduce a paid repeater lost after the ordinary build pass.
      * The audit must not strand already-deferred independent work. */
     @GameTest(maxTicks=100,skyAccess=true)
