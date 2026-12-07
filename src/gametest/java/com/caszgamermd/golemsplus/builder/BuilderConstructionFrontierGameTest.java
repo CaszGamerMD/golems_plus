@@ -343,6 +343,35 @@ public final class BuilderConstructionFrontierGameTest {
         });
     }
 
+    @GameTest(maxTicks=100,skyAccess=true)
+    public void bubbleRepairFindsLowestSourceGapWithoutOverwritingSolid(GameTestHelper h){
+        floor(h);
+        var world=h.getLevel();
+        BlockPos low=h.absolutePos(new BlockPos(4,2,4));
+        BlockPos solid=low.above(), upper=solid.above(), top=upper.above();
+        world.setBlock(low,Blocks.AIR.defaultBlockState(),2);
+        world.setBlock(solid,Blocks.STONE.defaultBlockState(),2);
+        world.setBlock(upper,Blocks.AIR.defaultBlockState(),2);
+        var bubble=Blocks.BUBBLE_COLUMN.defaultBlockState();
+        var schematic=java.util.Map.of(low,bubble,solid,bubble,upper,bubble,top,bubble);
+        var claim=new BuilderConstructionPlan.Step(top.getX(),top.getY(),top.getZ(),
+                "minecraft:bubble_column[drag=false]",BuilderWaterPass.WATER_BUCKET);
+        var repair=BuilderWaterPass.bubbleAction(world,top,claim,schematic);
+        if(repair.y()!=low.getY()||!BuilderWaterPass.WATER_BUCKET.equals(repair.requiredItem())){
+            h.fail("Bubble repair must prioritize the lowest missing source");return;
+        }
+        world.setBlock(low,Blocks.WATER.defaultBlockState(),2);
+        repair=BuilderWaterPass.bubbleAction(world,top,claim,schematic);
+        if(repair.y()!=upper.getY()||!world.getBlockState(solid).is(Blocks.STONE)){
+            h.fail("Bubble repair must preserve a source and leave unrelated solids alone");return;
+        }
+        world.setBlock(upper,Blocks.WATER.defaultBlockState(),2);
+        if(BuilderWaterPass.bubbleAction(world,top,claim,schematic)!=claim){
+            h.fail("No eligible lower gap should preserve the original claim");return;
+        }
+        h.succeed();
+    }
+
     /** Reproduce a paid repeater lost after the ordinary build pass.
      * The audit must not strand already-deferred independent work. */
     @GameTest(maxTicks=100,skyAccess=true)
