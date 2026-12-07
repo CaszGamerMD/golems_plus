@@ -372,6 +372,26 @@ public final class BuilderConstructionFrontierGameTest {
         h.succeed();
     }
 
+    @GameTest(maxTicks=100,skyAccess=true)
+    public void deadCoralRepairRequiresRealAdjacentWaterAndExactVariant(GameTestHelper h){
+        floor(h);
+        var world=h.getLevel();
+        BlockPos at=h.absolutePos(new BlockPos(4,2,4));
+        var dead=Blocks.DEAD_TUBE_CORAL_BLOCK.defaultBlockState();
+        var living=Blocks.TUBE_CORAL_BLOCK.defaultBlockState();
+        world.setBlock(at,dead,2);
+        if(BuilderWaterPass.canRestoreLivingCoralBlock(world,at,dead,living)){
+            h.fail("Dry dead coral must not be scheduled for recovery");return;
+        }
+        world.setBlock(at.east(),Blocks.WATER.defaultBlockState(),2);
+        if(!BuilderWaterPass.canRestoreLivingCoralBlock(world,at,dead,living)
+                ||BuilderWaterPass.canRestoreLivingCoralBlock(world,at,dead,Blocks.BRAIN_CORAL_BLOCK.defaultBlockState())
+                ||!world.getBlockState(at).is(Blocks.DEAD_TUBE_CORAL_BLOCK)){
+            h.fail("Wet coral repair eligibility must be exact and read-only");return;
+        }
+        h.succeed();
+    }
+
     /** Reproduce a paid repeater lost after the ordinary build pass.
      * The audit must not strand already-deferred independent work. */
     @GameTest(maxTicks=100,skyAccess=true)
