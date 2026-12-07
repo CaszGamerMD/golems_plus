@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Measure confined source and wet coral repair recovery.
+  # Measure progress-aware enclosure holds and fixed frontier rank pruning.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
