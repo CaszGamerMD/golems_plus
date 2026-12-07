@@ -392,6 +392,23 @@ public final class BuilderConstructionFrontierGameTest {
         h.succeed();
     }
 
+    @GameTest(maxTicks=100,skyAccess=true)
+    public void frontierPruningPreservesLexicographicPriority(GameTestHelper h){
+        // Dry first, then local work, attachments, stock, and frontier tier.
+        // A tied rank must still receive its physical route/score probe.
+        int[][] ranks={{0,0,0,0,0},{0,0,0,0,1},{0,0,0,1,0},
+                {0,0,1,0,0},{0,1,0,0,0},{1,0,0,0,0}};
+        for(int i=0;i<ranks.length;i++)for(int j=0;j<ranks.length;j++){
+            int[] a=ranks[i],b=ranks[j];
+            int c=BuilderConstructionPlanner.compareFixedRank(a[0],a[1],a[2],a[3],a[4],
+                    b[0],b[1],b[2],b[3],b[4]);
+            if(Integer.signum(c)!=Integer.compare(i,j)){
+                h.fail("Frontier pruning changed priority or discarded a tied rank");return;
+            }
+        }
+        h.succeed();
+    }
+
     /** Reproduce a paid repeater lost after the ordinary build pass.
      * The audit must not strand already-deferred independent work. */
     @GameTest(maxTicks=100,skyAccess=true)
