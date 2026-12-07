@@ -1161,6 +1161,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private java.util.Map<Integer,int[]> enclosureHolds=java.util.Map.of();
     private final java.util.Map<Integer,Long> enclosureDeadlines=new java.util.HashMap<>();
     private static final long ENCLOSURE_HOLD_TICKS=200;
+    // An assigned attachment may still be traveling from OnSite. Give its
+    // actual claim a bounded grace period, not a rolling timeout.
+    private static final long ENCLOSURE_CLAIM_GRACE_TICKS=400;
     // A diagnostics view and the worker's immutable job plan can be
     // separate List instances. Never rebuild the graph just to inspect
     // another view, or when a saved completion cursor moves backwards.
@@ -1706,6 +1709,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
                     ||!builderAnchorsReady(rod))continue;
             long until=enclosureDeadlines.computeIfAbsent(rod,k->now+ENCLOSURE_HOLD_TICKS);
             if(now<until)return false;
+            if(now<until+ENCLOSURE_CLAIM_GRACE_TICKS
+                    &&builderClaims.containsValue(rod)
+                    &&builderMissingRetries.getOrDefault(rod,0L)<=now)return false;
         }
         return true;
     }
