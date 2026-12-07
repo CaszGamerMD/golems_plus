@@ -809,6 +809,7 @@ public final class BuilderConstructionPlanner {
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.END_ROD)
+                                ||table.builderRepairingPaidStep(idx)&&BuilderWaterPass.isBubbleColumn(plannedStep.encodedState())
                                 ||BuilderAnchorSchedule.attachedControl(state.state())
                                 ||table.builderRepairingPaidStep(idx)&&BuilderAnchorSchedule.confinedRedstoneRepair(state.state()))
                             &&BuilderFlight.canAccessRailWork(world,worker,target,bodyBlocking)
