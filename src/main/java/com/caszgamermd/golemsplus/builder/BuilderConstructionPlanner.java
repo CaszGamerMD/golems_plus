@@ -729,6 +729,13 @@ public final class BuilderConstructionPlanner {
                     BuildSite.Mirror.values()[table.builderMirror()]);
             if(state==null)continue;
             BlockState actual=world.getBlockState(target);
+            // A dead full coral is repairable only when live water is
+            // already adjacent. Avoid expensive flight searches for
+            // dry repairs that execution would immediately reject.
+            boolean wetCoralRepair=table.builderRepairingPaidStep(idx)
+                    &&BuilderWaterPass.deadCoralBlockMatches(actual,state.state());
+            if(wetCoralRepair&&!BuilderWaterPass.canRestoreLivingCoralBlock(world,target,actual,state.state()))
+                continue;
             if(!repairingBubbleBase&&step.companion()==null&&table.builderRepairingPaidStep(idx)
                     &&BuilderPistonWork.displacementMatches(world,target,state.state(),builtSchematic))
                 return new Choice(idx,null,false,true,examined);
@@ -809,6 +816,7 @@ public final class BuilderConstructionPlanner {
                                 ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
                                 ||state.state().is(net.minecraft.world.level.block.Blocks.END_ROD)
+                                ||wetCoralRepair
                                 ||table.builderRepairingPaidStep(idx)&&BuilderWaterPass.isBubbleColumn(plannedStep.encodedState())
                                 ||BuilderAnchorSchedule.attachedControl(state.state())
                                 ||table.builderRepairingPaidStep(idx)&&BuilderAnchorSchedule.confinedRedstoneRepair(state.state()))
