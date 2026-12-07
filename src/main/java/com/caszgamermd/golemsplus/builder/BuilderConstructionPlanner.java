@@ -330,6 +330,14 @@ public final class BuilderConstructionPlanner {
         long band=(long)(Math.sqrt(distanceSquared)/8.0);
         return (closureRisk>=2?1L<<32:0L)+band;
     }
+    static int compareFixedRank(int wet,long locality,int attachment,int stock,int tier,
+            int otherWet,long otherLocality,int otherAttachment,int otherStock,int otherTier){
+        int c=Integer.compare(wet,otherWet);if(c!=0)return c;
+        c=Long.compare(locality,otherLocality);if(c!=0)return c;
+        c=Integer.compare(attachment,otherAttachment);if(c!=0)return c;
+        c=Integer.compare(stock,otherStock);if(c!=0)return c;
+        return Integer.compare(tier,otherTier);
+    }
     /** Lexicographic equivalent of the previous five stable sorts.
      * Compute expensive state classification and distance once per cell. */
     record ProbeRank(int wet,long locality,int attachment,int stock,int tier,
@@ -791,6 +799,19 @@ public final class BuilderConstructionPlanner {
                         world,target,state.state())
                     &&!BuilderRailSlope.canStageFoundation(
                         world,target,state.state(),builtSchematic))continue;
+            // An already validated candidate cannot lose to a strictly
+            // inferior fixed rank, even with the best possible route score.
+            // Keep the same final lexicographic priority and rotating scan;
+            // matching/no-op cells above are still processed unconditionally.
+            int touch=contacts.getOrDefault(idx,0);
+            int risk=closureRisks.getOrDefault(idx,0);
+            int tier=frontierTier(touch,risk);
+            int stockRank=stocked.contains(idx)?0:1;
+            int wetRank=BuilderWaterNeighborhood.releasesWater(step)?1:0;
+            int attachmentRank=earlyAttachment(step.encodedState())?0:1;
+            long localRank=localityRank(stepDistanceSquared(step,anchor),risk);
+            if(best!=null&&compareFixedRank(wetRank,localRank,attachmentRank,stockRank,tier,
+                    bestWet,bestLocality,bestAttachment,bestStock,bestTier)>0)continue;
             boolean bodyBlocking=BuilderPlacementSpace.stepNeedsVacating(
                     world,target,state.state(),
                     BuilderWaterPass.isWaterlogPass(step.encodedState()),worker);
@@ -855,13 +876,7 @@ public final class BuilderConstructionPlanner {
             // Valid same-layer frontier candidates that TOUCH existing
             // completed architecture get scheduled first, making finished
             // roof ledges and columns useful access infrastructure.
-            int touch=contacts.getOrDefault(idx,0);
-            // A reachable extension of a SAME-Y strip always outranks
-            // seeding another island. Only valid, collision-checked work
-            // stances enter this comparison. If no connected work pose
-            // exists, unconnected cells remain completely eligible.
-            int risk=closureRisks.getOrDefault(idx,0);
-            int tier=frontierTier(touch,risk);
+            // Only valid, collision-checked work stances enter the score.
             double cost=score(worker,target,stance,sky,grapple)
                     // Greedy short-hop routing across the worker's valid,
                     // same-Y frontier, anchored to its last placed block.
@@ -873,14 +888,9 @@ public final class BuilderConstructionPlanner {
                     -touch*6+risk*250
                     -Math.min(4,table.builderAnchorDemand(steps,idx))*12
                     +(scaffold?BuilderFrontierTuning.GRAPPLE_PENALTY*2:0);
-            int stockRank=stocked.contains(idx)?0:1;
-            int wetRank=BuilderWaterNeighborhood.releasesWater(step)?1:0;
-            int attachmentRank=earlyAttachment(step.encodedState())?0:1;
-            long localRank=localityRank(stepDistanceSquared(step,anchor),risk);
-            if(wetRank<bestWet||wetRank==bestWet&&(localRank<bestLocality
-                    ||localRank==bestLocality&&(attachmentRank<bestAttachment
-                    ||attachmentRank==bestAttachment&&(stockRank<bestStock
-                    ||stockRank==bestStock&&(tier<bestTier||tier==bestTier&&cost<bestScore))))){
+            int rankOrder=compareFixedRank(wetRank,localRank,attachmentRank,stockRank,tier,
+                    bestWet,bestLocality,bestAttachment,bestStock,bestTier);
+            if(rankOrder<0||rankOrder==0&&cost<bestScore){
                 bestWet=wetRank;
                 bestLocality=localRank;
                 bestAttachment=attachmentRank;
