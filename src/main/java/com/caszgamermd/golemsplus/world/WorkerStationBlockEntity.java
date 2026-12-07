@@ -1160,6 +1160,8 @@ public final class WorkerStationBlockEntity extends BlockEntity
     private int[][] dependencyAnchors;
     private java.util.Map<Integer,int[]> enclosureHolds=java.util.Map.of();
     private final java.util.Map<Integer,Long> enclosureDeadlines=new java.util.HashMap<>();
+    private int enclosureProgressLayer=Integer.MIN_VALUE;
+    private long enclosureProgressTick=Long.MIN_VALUE;
     private static final long ENCLOSURE_HOLD_TICKS=200;
     // An assigned attachment may still be traveling from OnSite. Give its
     // actual claim a bounded grace period, not a rolling timeout.
@@ -1218,6 +1220,7 @@ public final class WorkerStationBlockEntity extends BlockEntity
         if(!java.util.Objects.equals(anchorGraphJob,activeOrder)){
             anchorGraphs.clear();anchorGraphJob=activeOrder;dependencyPlan=null;
             enclosureDeadlines.clear();
+            enclosureProgressLayer=Integer.MIN_VALUE;enclosureProgressTick=Long.MIN_VALUE;
         }
         if(dependencyPlan==steps&&java.util.Objects.equals(dependencyJob,activeOrder)){
             if(builderCursor<dependencyCursor){dependencyPointer=0;dependencyCursor=builderCursor;
@@ -1697,8 +1700,9 @@ public final class WorkerStationBlockEntity extends BlockEntity
     }
     /** Only a small sparse lookup on the existing claim gate. Local
      * closures wait briefly for a pending, support-ready same-phase rod.
-     * A timeout is per rod and is never refreshed by other golems, late
-     * retries, or repeated scans. Nothing is marked complete or skipped. */
+     * Preserve access while real same-layer work completes. Only an actual
+     * ledger completion refreshes the shared progress clock; polling, claims
+     * and failed attempts cannot extend it. Nothing is marked complete or skipped. */
     private boolean builderEnclosureReady(int index,int active){
         int[] rods=enclosureHolds.get(index);
         if(rods==null||builderCommissioning()||lateFluidSteps.contains(index))return true;
@@ -1708,6 +1712,11 @@ public final class WorkerStationBlockEntity extends BlockEntity
                     ||dependencyLayers[rod]!=dependencyLayers[active]
                     ||!builderAnchorsReady(rod))continue;
             long until=enclosureDeadlines.computeIfAbsent(rod,k->now+ENCLOSURE_HOLD_TICKS);
+            // A fixed deadline may expire while the crew is still building
+            // hundreds of independent cells on this same Y. Do not close a
+            // pocket until that productive frontier has gone quiet.
+            if(enclosureProgressLayer==dependencyLayers[rod]&&enclosureProgressTick!=Long.MIN_VALUE)
+                until=Math.max(until,enclosureProgressTick+ENCLOSURE_HOLD_TICKS);
             if(now<until)return false;
             if(now<until+ENCLOSURE_CLAIM_GRACE_TICKS
                     &&builderClaims.containsValue(rod)
@@ -2245,6 +2254,11 @@ public final class WorkerStationBlockEntity extends BlockEntity
             }
         }
         builderFinishedSteps.add(index);
+        if(dependencyAnchors!=null&&dependencyLayers!=null&&index<dependencyLayers.length
+                &&!lateFluidSteps.contains(index)&&!builderCommissioning()&&level!=null){
+            enclosureProgressLayer=dependencyLayers[index];
+            enclosureProgressTick=level.getGameTime();
+        }
         cachedBuilderFrontier=BUILDER_FRONTIER_UNKNOWN;
         // Real completed placements update the visible total immediately,
         // even when this is the LAST step and the order closes now.
