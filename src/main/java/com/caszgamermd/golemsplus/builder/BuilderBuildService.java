@@ -2549,6 +2549,7 @@ public final class BuilderBuildService {
                         ||state.state().getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
                         ||state.state().is(net.minecraft.world.level.block.Blocks.TRIPWIRE)
                         ||state.state().is(net.minecraft.world.level.block.Blocks.END_ROD)
+                        ||bubble&&table.builderRepairingPaidStep(index)
                         ||BuilderAnchorSchedule.attachedControl(state.state())
                                 ||table.builderRepairingPaidStep(index)&&BuilderAnchorSchedule.confinedRedstoneRepair(state.state())){
                     if(BuilderFlight.requestConfinedWork(level,worker,pos,bodyBlockingWork)){
