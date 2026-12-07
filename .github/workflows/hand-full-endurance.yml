@@ -1,7 +1,7 @@
 name: Full HAND endurance - entire original tower
 on:
   workflow_dispatch:
-  # Measure bounded access grace for claimed enclosure attachments.
+  # Measure confined source and wet coral repair recovery.
   # Explicit endurance runs only; ordinary code pushes do not start this workflow.
   push:
     branches: [main]
